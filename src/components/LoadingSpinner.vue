@@ -1,48 +1,26 @@
 <template>
-  <div class='icon-container'>
-    <i class='loader'></i>
-  </div>
+  <span class="loader" aria-label="Loading"></span>
 </template>
 
-<style>
-  .icon-container {
-    position: absolute;
-    right: 10px;
-    top: calc(50% - 10px);
+<script>
+  export default {
+    name: 'LoadingSpinner'
   }
+</script>
+
+<style scoped>
   .loader {
-    position: relative;
-    height: 20px;
-    width: 20px;
-    display: inline-block;
-    animation: around 5.4s infinite;
+    flex: none;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    border: 2px solid var(--color-neutral-800);
+    border-top-color: var(--color-accent);
+    animation: spin 0.7s linear infinite;
   }
-  @keyframes around {
-    0% {
-      transform: rotate(0deg)
+  @keyframes spin {
+    to {
+      transform: rotate(360deg);
     }
-    100% {
-      transform: rotate(360deg)
-    }
-  }
-  .loader::after, .loader::before {
-    content: '';
-    background: white;
-    position: absolute;
-    display: inline-block;
-    width: 100%;
-    height: 100%;
-    border-width: 2px;
-    border-color: #333 #333 transparent transparent;
-    border-style: solid;
-    border-radius: 20px;
-    box-sizing: border-box;
-    top: 0;
-    left: 0;
-    animation: around 0.7s ease-in-out infinite;
-  }
-  .loader::after {
-    animation: around 0.7s ease-in-out 0.1s infinite;
-    background: transparent;
   }
 </style>

@@ -1,0 +1,199 @@
+<template>
+  <div class="search-bar" ref="rootRef">
+    <div :class="['input', 'input-row', { hero: hero }]">
+      <svg :width="hero ? 16 : 15" :height="hero ? 16 : 15" viewBox="0 0 256 256" fill="currentColor" class="search-icon">
+        <path d="M229.66,218.34l-50.07-50.06a88.11,88.11,0,1,0-11.31,11.31l50.06,50.07a8,8,0,0,0,11.32-11.32ZM40,112a72,72,0,1,1,72,72A72.08,72.08,0,0,1,40,112Z"></path>
+      </svg>
+      <input
+        class="text-input"
+        :value="modelValue"
+        :placeholder="placeholder"
+        autofocus
+        @input="$emit('update:modelValue', $event.target.value)"
+        @focus="open = true"
+      />
+      <LoadingSpinner v-if="loading" />
+      <button v-else-if="modelValue" class="clear-btn" aria-label="Clear search" @click="$emit('update:modelValue', '')">×</button>
+    </div>
+
+    <div v-show="open && results.length" class="dropdown elev-md">
+      <div
+        v-for="result in results"
+        :key="result.id"
+        class="dropdown-row"
+        @click="pick(result)"
+      >
+        <img v-if="result.img" :src="result.img" :class="['thumb', result.shape]" alt="" />
+        <span v-else :class="['thumb', 'thumb-blank', result.shape]">{{ result.label.slice(0, 1) }}</span>
+        <span class="row-label">{{ result.label }}</span>
+        <span class="row-sub text-muted">{{ result.sub }}</span>
+      </div>
+    </div>
+  </div>
+</template>
+
+<script>
+  import LoadingSpinner from './LoadingSpinner.vue';
+
+  export default {
+    name: 'SearchBar',
+    components: {
+      LoadingSpinner
+    },
+    props: {
+      modelValue: {
+        type: String,
+        required: true
+      },
+      placeholder: {
+        type: String,
+        required: true
+      },
+      results: {
+        type: Array,
+        required: true
+      },
+      loading: {
+        type: Boolean,
+        default: false
+      },
+      hero: {
+        type: Boolean,
+        default: false
+      }
+    },
+    emits: ['update:modelValue', 'select'],
+    data() {
+      return {
+        open: false
+      };
+    },
+    mounted() {
+      document.addEventListener('click', this.handleClickOutside);
+    },
+    beforeUnmount() {
+      document.removeEventListener('click', this.handleClickOutside);
+    },
+    methods: {
+      pick(result) {
+        this.open = false;
+        this.$emit('select', result);
+      },
+      handleClickOutside(event) {
+        if (!this.$refs.rootRef?.contains(event.target)) {
+          this.open = false;
+        }
+      }
+    }
+  }
+</script>
+
+<style scoped>
+  .search-bar {
+    position: relative;
+  }
+  .input-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 42px;
+    color: var(--color-neutral-500);
+    font-size: 14px;
+    padding: 0 10px;
+  }
+  .input-row.hero {
+    min-height: 46px;
+    gap: 9px;
+    box-shadow: var(--shadow-sm);
+  }
+  .search-icon {
+    flex: none;
+  }
+  .text-input {
+    flex: 1;
+    min-width: 0;
+    background: transparent;
+    border: 0;
+    font: inherit;
+    color: var(--color-text);
+    caret-color: var(--color-accent);
+    padding: 8px 0;
+  }
+  .text-input:focus {
+    outline: none;
+  }
+  .text-input::placeholder {
+    color: var(--color-neutral-500);
+  }
+  .clear-btn {
+    flex: none;
+    width: 24px;
+    height: 24px;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--color-neutral-400);
+    font-size: 16px;
+    line-height: 1;
+    cursor: pointer;
+  }
+  .clear-btn:hover {
+    background: color-mix(in srgb, var(--color-text) 10%, transparent);
+  }
+  .dropdown {
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 0;
+    right: 0;
+    z-index: 20;
+    background: var(--color-surface);
+    border-radius: var(--radius-md);
+    overflow: hidden auto;
+    max-height: 380px;
+    padding: 6px 0;
+  }
+  .dropdown-row {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    padding: 7px 14px;
+    cursor: pointer;
+    text-align: left;
+  }
+  .dropdown-row:hover {
+    background: color-mix(in srgb, var(--color-accent) 10%, transparent);
+  }
+  .thumb {
+    width: 30px;
+    height: 30px;
+    flex: none;
+    object-fit: cover;
+  }
+  .thumb.circle {
+    border-radius: 50%;
+  }
+  .thumb.square {
+    border-radius: 6px;
+  }
+  .thumb-blank {
+    display: grid;
+    place-items: center;
+    background: var(--color-neutral-800);
+    color: var(--color-neutral-200);
+    font-size: 12px;
+    font-weight: 500;
+  }
+  .row-label {
+    font-size: 13.5px;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .row-sub {
+    font-size: 11px;
+    margin-left: auto;
+    flex: none;
+    padding-left: 8px;
+  }
+</style>
