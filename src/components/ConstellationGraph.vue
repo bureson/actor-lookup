@@ -31,7 +31,7 @@
       <line v-for="(edge, index) in accentEdges" :key="'ae' + index + edgeKey(edge)" class="e-draw" pathLength="1" :style="delayStyle(620 + index * 50)" :x1="edge.x1" :y1="edge.y1" :x2="edge.x2" :y2="edge.y2" stroke="#9184d9" stroke-width="1.5" opacity="0.85" />
       <line v-for="(edge, index) in gapLines" :key="'ge' + index + edgeKey(edge)" :x1="edge.x1" :y1="edge.y1" :x2="edge.x2" :y2="edge.y2" stroke="#3f424d" stroke-width="1" stroke-dasharray="3 6" />
       <text v-if="state === 'nomatch'" x="350" y="196" text-anchor="middle" fill="#595d6c" :font-size="fs(15)">∅</text>
-      <circle v-if="state === 'hub'" cx="350" cy="190" r="125" fill="none" stroke="#3f424d" stroke-dasharray="2 5" />
+      <ellipse v-if="state === 'hub'" cx="350" cy="190" :rx="HUB_RX + 5" :ry="HUB_RY + 5" fill="none" stroke="#3f424d" stroke-dasharray="2 5" />
 
       <!-- unshared cast dots -->
       <g v-for="(dot, index) in dots" :key="'d' + dot.key" class="node-move" :transform="`translate(${dot.x} ${dot.y})`">
@@ -182,6 +182,17 @@
   // shared results occupy the centre column, so 3+ items sit on the diagonals
   // rather than at top/bottom centre where they would collide with it
   const ANGLE_SETS = { 2: [180, 0], 3: [180, 300, 60], 4: [210, 330, 30, 150] };
+  // the hub ring is an ellipse, not a circle: the canvas is far wider than it is
+  // tall, so stretching sideways buys ~35% more perimeter — room for more cast —
+  // without pushing the top/bottom spokes off the chart
+  const HUB_RX = 192;
+  const HUB_RY = 130;
+  // the credits are the point of the single-selection view, so show more of them
+  const HUB_MAX = 12;
+  // the ring's top and bottom put ~96px between neighbours, and those labels are
+  // centred on the node rather than running outward — so they have to stay
+  // narrower than the sideways ones or adjacent titles graze each other
+  const HUB_LABEL_CHARS = { middleTight: 16, middle: 20, side: 17 };
 
   function rad(deg) {
     return (deg * Math.PI) / 180;
@@ -231,7 +242,7 @@
     },
     emits: ['pivot'],
     data() {
-      return { shellWidth: 0 };
+      return { shellWidth: 0, HUB_RX, HUB_RY };
     },
     mounted() {
       this.measure();
@@ -356,7 +367,7 @@
         const credits = this.mode === 'movies'
           ? item.credits
           : [...item.credits].sort((a, b) => (b.popularity || 0) - (a.popularity || 0));
-        return credits.slice(0, 8);
+        return credits.slice(0, HUB_MAX);
       },
       spokes() {
         if (this.state !== 'hub') return [];
@@ -364,8 +375,8 @@
         const count = this.hubCredits.length;
         return this.hubCredits.map((credit, index) => {
           const angle = rad(-90 + (index * 360) / Math.max(count, 1));
-          const x = CX + 120 * Math.cos(angle);
-          const y = CY + 120 * Math.sin(angle);
+          const x = CX + HUB_RX * Math.cos(angle);
+          const y = CY + HUB_RY * Math.sin(angle);
           const tier = index === 0 ? 'hi' : index < 3 ? 'mid' : 'low';
           const r = tier === 'hi' ? 18 : tier === 'mid' ? 15 : 13;
           const name = credit.name || credit.title || '';
@@ -382,7 +393,7 @@
             stroke: tier === 'hi' ? '#9184d9' : tier === 'mid' ? '#796cbf' : '#595d6c',
             img: profileImg(credit.profile_path),
             initials: initials(name),
-            label: this.trunc(name, 20),
+            label: this.trunc(name, this.hubLabelChars(label.anchor, count)),
             lx: label.lx,
             ly: label.ly,
             anchor: label.anchor,
@@ -547,6 +558,12 @@
       // bigger glyphs mean fewer of them fit in the same user-space width
       trunc(text, max, scale = this.fontScale) {
         return truncate(text, Math.max(8, Math.round(max / scale)));
+      },
+      // a label running outward from the ring's side has the whole margin to itself;
+      // one centred above or below shares its row with the neighbours flanking it
+      hubLabelChars(anchor, count) {
+        if (anchor !== 'middle') return HUB_LABEL_CHARS.side;
+        return count > 8 ? HUB_LABEL_CHARS.middleTight : HUB_LABEL_CHARS.middle;
       },
       delayStyle(ms) {
         return { animationDelay: `${ms}ms` };
