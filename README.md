@@ -5,10 +5,17 @@
 npm install
 ```
 
-### Compiles and hot-reloads for development
+### Run for development (frontend + api functions)
+```
+npm start
+```
+Runs `vercel dev` on http://localhost:3000, which serves the Vue dev server (with hot reload) and the serverless functions in `api/`. Requires a one-time `npx vercel login` and `npx vercel link`; env vars (`MOVIEDB_API_KEY`) are pulled from the linked Vercel project. The script is named `start` because the Vercel CLI refuses to run from a script named `dev`.
+
+### Frontend only (hot reload, port 8080)
 ```
 npm run serve
 ```
+`/api` requests are proxied to port 3000, so `npm start` must be running for the search to work.
 
 ### Compiles and minifies for production
 ```
@@ -18,12 +25,6 @@ npm run build
 ### Lints and fixes files
 ```
 npm run lint
-```
-
-### Run Vercel locally
-```
-vercel dev
-
 ```
 
 ### Customize configuration

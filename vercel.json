@@ -12,6 +12,18 @@
       "dest": "/css/$1"
     },
     {
+      "src": "/(favicon\\.svg|favicon\\.ico|apple-touch-icon\\.png)",
+      "dest": "/$1"
+    },
+    {
+      "src": "/(.*\\.hot-update\\..*)",
+      "dest": "/$1"
+    },
+    {
+      "src": "/ws",
+      "dest": "/ws"
+    },
+    {
       "src": "/(.*)",
       "dest": "/"
     }

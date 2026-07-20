@@ -1,60 +1,164 @@
 <template>
-  <div :class="['graph-shell', { glow: state !== 'nomatch' }]">
+  <div class="graph-shell">
     <svg viewBox="0 0 700 380" font-family="Inter, system-ui, sans-serif">
-      <!-- edges -->
-      <line v-for="(edge, index) in neutralEdges" :key="'ne' + index" :x1="edge.x1" :y1="edge.y1" :x2="edge.x2" :y2="edge.y2" stroke="#3f424d" stroke-width="1" />
-      <line v-for="(edge, index) in accentEdges" :key="'ae' + index" :x1="edge.x1" :y1="edge.y1" :x2="edge.x2" :y2="edge.y2" stroke="#9184d9" stroke-width="1.5" opacity="0.85" />
-      <line v-for="(edge, index) in gapLines" :key="'ge' + index" :x1="edge.x1" :y1="edge.y1" :x2="edge.x2" :y2="edge.y2" stroke="#3f424d" stroke-width="1" stroke-dasharray="3 6" />
+      <defs>
+        <pattern id="seed-stripes" width="16" height="16" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)">
+          <rect width="16" height="16" fill="#232532"></rect>
+          <rect width="7" height="16" fill="#2b2741"></rect>
+        </pattern>
+      </defs>
+
+      <!-- unpopulated rest web: strands converge on the seed placeholder at center -->
+      <Transition name="web-fade">
+        <g v-if="state === 'empty'">
+          <g stroke="#33363f" fill="none">
+            <path d="M 150 130 Q 250 100 350 190"></path>
+            <path d="M 550 120 Q 450 105 350 190"></path>
+            <path d="M 200 300 Q 275 245 350 190"></path>
+            <path d="M 500 310 Q 425 250 350 190"></path>
+            <path d="M 150 130 Q 160 230 200 300"></path>
+          </g>
+          <circle cx="150" cy="130" r="13" fill="#232532" stroke="#4a4d59"></circle>
+          <circle cx="550" cy="120" r="13" fill="#232532" stroke="#4a4d59"></circle>
+          <circle cx="200" cy="300" r="11" fill="#232532" stroke="#4a4d59"></circle>
+          <circle cx="500" cy="310" r="11" fill="#232532" stroke="#4a4d59"></circle>
+          <rect x="322" y="148" width="56" height="84" rx="8" fill="url(#seed-stripes)" stroke="#9184d9"></rect>
+        </g>
+      </Transition>
+
+      <!-- edges (keyed by endpoints so layout changes redraw them) -->
+      <line v-for="(edge, index) in neutralEdges" :key="'ne' + index + edgeKey(edge)" class="e-draw" pathLength="1" :style="delayStyle(750 + index * 35)" :x1="edge.x1" :y1="edge.y1" :x2="edge.x2" :y2="edge.y2" stroke="#3f424d" stroke-width="1" />
+      <line v-for="(edge, index) in accentEdges" :key="'ae' + index + edgeKey(edge)" class="e-draw" pathLength="1" :style="delayStyle(620 + index * 50)" :x1="edge.x1" :y1="edge.y1" :x2="edge.x2" :y2="edge.y2" stroke="#9184d9" stroke-width="1.5" opacity="0.85" />
+      <line v-for="(edge, index) in gapLines" :key="'ge' + index + edgeKey(edge)" :x1="edge.x1" :y1="edge.y1" :x2="edge.x2" :y2="edge.y2" stroke="#3f424d" stroke-width="1" stroke-dasharray="3 6" />
       <text v-if="state === 'nomatch'" x="350" y="196" text-anchor="middle" fill="#595d6c" font-size="15">∅</text>
       <circle v-if="state === 'hub'" cx="350" cy="190" r="125" fill="none" stroke="#3f424d" stroke-dasharray="2 5" />
 
       <!-- unshared cast dots -->
-      <g v-for="(dot, index) in dots" :key="'d' + index">
-        <circle :cx="dot.x" :cy="dot.y" r="3" fill="#595d6c" />
-        <text :x="dot.lx" :y="dot.ly" :text-anchor="dot.anchor" fill="#9397ab" font-size="10">{{ dot.label }}</text>
+      <g v-for="(dot, index) in dots" :key="'d' + dot.key" class="node-move" :transform="`translate(${dot.x} ${dot.y})`">
+        <g class="n-pop" :style="delayStyle(700 + index * 45)">
+          <circle r="3" fill="#595d6c" />
+          <text :x="dot.lx - dot.x" :y="dot.ly - dot.y" :text-anchor="dot.anchor" fill="#9397ab" font-size="10">{{ dot.label }}</text>
+        </g>
       </g>
 
       <!-- hub spokes (single selection) -->
-      <g v-for="spoke in spokes" :key="'s' + spoke.id" class="clickable" @click="$emit('pivot', spoke.raw)">
-        <template v-if="spoke.shape === 'circle'">
-          <circle v-if="spoke.tier === 'hi'" :cx="spoke.x" :cy="spoke.y" :r="spoke.r + 7" fill="none" stroke="#9184d9" opacity="0.3" />
-          <circle :cx="spoke.x" :cy="spoke.y" :r="spoke.r" :fill="spoke.tier === 'hi' ? '#2b2741' : '#292b31'" :stroke="spoke.stroke" />
-          <text :x="spoke.x" :y="spoke.y + 3.5" text-anchor="middle" :fill="spoke.tier === 'low' ? '#9397ab' : '#e7e5fe'" :font-size="spoke.r > 14 ? 9 : 8" font-weight="500">{{ spoke.initials }}</text>
-        </template>
-        <circle v-else :cx="spoke.x" :cy="spoke.y" r="3" :fill="spoke.tier === 'low' ? '#595d6c' : '#796cbf'" />
-        <text :x="spoke.lx" :y="spoke.ly" :text-anchor="spoke.anchor" :fill="spoke.tier === 'low' ? '#9397ab' : '#e9e9ed'" :font-size="spoke.tier === 'hi' ? 11 : 10">{{ spoke.label }}</text>
-        <text v-if="spoke.sub" :x="spoke.lx" :y="spoke.sy" :text-anchor="spoke.anchor" fill="#796cbf" font-size="9">{{ spoke.sub }}</text>
+      <g v-for="(spoke, index) in spokes" :key="'s' + spoke.id" class="node-move clickable" :transform="`translate(${spoke.x} ${spoke.y})`" @click="$emit('pivot', spoke.raw)">
+        <g class="n-pop" :style="delayStyle(550 + index * 60)">
+          <template v-if="spoke.shape === 'circle'">
+            <circle v-if="spoke.tier === 'hi'" :r="spoke.r + 7" fill="none" stroke="#9184d9" opacity="0.3" />
+            <circle :r="spoke.r" :fill="spoke.tier === 'hi' ? '#2b2741' : '#292b31'" :stroke="spoke.stroke" />
+            <text y="3.5" text-anchor="middle" :fill="spoke.tier === 'low' ? '#9397ab' : '#e7e5fe'" :font-size="spoke.r > 14 ? 9 : 8" font-weight="500">{{ spoke.initials }}</text>
+            <template v-if="spoke.img">
+              <clipPath :id="'clip-spoke-' + spoke.id">
+                <circle :r="spoke.r" />
+              </clipPath>
+              <image :x="-spoke.r" :y="-spoke.r" :width="spoke.r * 2" :height="spoke.r * 2" :href="spoke.img" :clip-path="'url(#clip-spoke-' + spoke.id + ')'" preserveAspectRatio="xMidYMid slice" />
+              <circle :r="spoke.r" fill="none" :stroke="spoke.stroke" />
+            </template>
+          </template>
+          <circle v-else r="3" :fill="spoke.tier === 'low' ? '#595d6c' : '#796cbf'" />
+          <text :x="spoke.lx - spoke.x" :y="spoke.ly - spoke.y" :text-anchor="spoke.anchor" :fill="spoke.tier === 'low' ? '#9397ab' : '#e9e9ed'" :font-size="spoke.tier === 'hi' ? 11 : 10">{{ spoke.label }}</text>
+          <text v-if="spoke.sub" :x="spoke.lx - spoke.x" :y="spoke.sy - spoke.y" :text-anchor="spoke.anchor" fill="#796cbf" font-size="9">{{ spoke.sub }}</text>
+        </g>
       </g>
 
       <!-- selected items -->
-      <g v-for="node in itemNodes" :key="'i' + node.id">
-        <template v-if="node.shape === 'rect'">
-          <rect :x="node.x - 55" :y="node.y - 23" width="110" height="46" rx="8" fill="#232532" :stroke="node.stroke" />
-          <text :x="node.x" :y="node.y - 2" text-anchor="middle" fill="#e9e9ed" font-size="11" font-weight="500">{{ node.label }}</text>
-          <text :x="node.x" :y="node.y + 13" text-anchor="middle" fill="#9397ab" font-size="9">{{ node.sub }}</text>
-        </template>
-        <template v-else>
-          <circle v-if="node.hero" :cx="node.x" :cy="node.y" r="33" fill="none" stroke="#9184d9" opacity="0.3" />
-          <circle :cx="node.x" :cy="node.y" :r="node.hero ? 26 : 22" fill="#2b2741" stroke="#9184d9" />
-          <text :x="node.x" :y="node.y + 4" text-anchor="middle" fill="#e7e5fe" font-size="10" font-weight="500">{{ node.initials }}</text>
-          <text :x="node.x" :y="node.y + (node.hero ? 44 : 40)" text-anchor="middle" fill="#e9e9ed" font-size="11">{{ node.label }}</text>
-          <text :x="node.x" :y="node.y + (node.hero ? 58 : 54)" text-anchor="middle" fill="#9397ab" font-size="9">{{ node.sub }}</text>
-        </template>
+      <g v-for="(node, index) in itemNodes" :key="'i' + node.id" class="node-move" :transform="`translate(${node.x} ${node.y})`">
+        <!-- radar pings sit outside the entrance group so they neither scale with it nor skew its bbox -->
+        <g v-if="node.loading" class="radar">
+          <circle
+            v-for="ping in 3"
+            :key="'ping' + ping"
+            :r="pingRadius(node)"
+            fill="none"
+            stroke="#9184d9"
+            vector-effect="non-scaling-stroke"
+            class="ping"
+            :style="{ animationDelay: `${(ping - 1) * 0.6}s` }"
+          />
+        </g>
+        <!-- class must not depend on chart state: swapping it would replay the entrance on a node that should only glide -->
+        <g :class="index === 0 ? 'n-morph' : 'n-pop'" :style="index === 0 ? null : delayStyle(120 + index * 90)">
+          <template v-if="node.shape === 'rect'">
+            <rect x="-55" y="-23" width="110" height="46" rx="8" fill="#232532" :stroke="node.stroke" />
+            <text y="-2" text-anchor="middle" fill="#e9e9ed" font-size="11" font-weight="500">{{ node.label }}</text>
+            <text y="13" text-anchor="middle" fill="#9397ab" font-size="9">{{ node.sub }}</text>
+          </template>
+          <template v-else-if="node.shape === 'poster'">
+            <clipPath :id="'clip-poster-' + node.id">
+              <rect :x="-node.w / 2" :y="-node.h / 2" :width="node.w" :height="node.h" rx="8" />
+            </clipPath>
+            <!-- pulse lives on an inner group: sharing a node with the entrance would clash on `animation` -->
+            <g :class="{ 'is-loading': node.loading }">
+              <rect :x="-node.w / 2" :y="-node.h / 2" :width="node.w" :height="node.h" rx="8" fill="url(#seed-stripes)" />
+              <image
+                v-if="node.img"
+                :x="-node.w / 2"
+                :y="-node.h / 2"
+                :width="node.w"
+                :height="node.h"
+                :href="node.img"
+                :clip-path="'url(#clip-poster-' + node.id + ')'"
+                preserveAspectRatio="xMidYMid slice"
+              />
+              <rect :x="-node.w / 2" :y="-node.h / 2" :width="node.w" :height="node.h" rx="8" fill="none" :stroke="node.stroke" />
+            </g>
+            <text :y="node.h / 2 + 18" text-anchor="middle" fill="#cfd3e5" font-size="11">{{ node.label }}</text>
+            <text v-if="node.sub" :y="node.h / 2 + 32" text-anchor="middle" fill="#9397ab" font-size="10">{{ node.sub }}</text>
+          </template>
+          <template v-else>
+            <g :class="{ 'is-loading': node.loading }">
+              <circle v-if="node.hero" r="33" fill="none" stroke="#9184d9" opacity="0.3" />
+              <circle :r="node.r" fill="#2b2741" stroke="#9184d9" />
+              <text y="4" text-anchor="middle" fill="#e7e5fe" font-size="10" font-weight="500">{{ node.initials }}</text>
+              <template v-if="node.img">
+                <clipPath :id="'clip-item-' + node.id">
+                  <circle :r="node.r" />
+                </clipPath>
+                <image :x="-node.r" :y="-node.r" :width="node.r * 2" :height="node.r * 2" :href="node.img" :clip-path="'url(#clip-item-' + node.id + ')'" preserveAspectRatio="xMidYMid slice" />
+                <circle :r="node.r" fill="none" stroke="#9184d9" />
+              </template>
+            </g>
+            <text :y="node.hero ? 44 : 40" text-anchor="middle" fill="#e9e9ed" font-size="11">{{ node.label }}</text>
+            <text :y="node.hero ? 58 : 54" text-anchor="middle" fill="#9397ab" font-size="9">{{ node.sub }}</text>
+          </template>
+        </g>
       </g>
 
       <!-- shared entities -->
-      <g v-for="shared in sharedNodes" :key="'sh' + shared.id" class="clickable" @click="$emit('pivot', shared.raw)">
-        <template v-if="shared.shape === 'circle'">
-          <circle :cx="shared.x" :cy="shared.y" :r="shared.r + 7" fill="none" stroke="#9184d9" opacity="0.25" />
-          <circle :cx="shared.x" :cy="shared.y" :r="shared.r" fill="#2b2741" stroke="#9184d9" />
-          <text :x="shared.x" :y="shared.y + 3.5" text-anchor="middle" fill="#e7e5fe" :font-size="shared.r > 18 ? 10 : 9" font-weight="500">{{ shared.initials }}</text>
-        </template>
-        <template v-else>
-          <rect :x="shared.x - shared.w / 2" :y="shared.y - shared.h / 2" :width="shared.w" :height="shared.h" rx="8" fill="#2b2741" stroke="#9184d9" />
-          <text :x="shared.x" :y="shared.y + (shared.sub ? -2 : 3.5)" text-anchor="middle" fill="#e7e5fe" font-size="10" font-weight="500">{{ shared.short }}</text>
-          <text v-if="shared.sub" :x="shared.x" :y="shared.y + 12" text-anchor="middle" fill="#9184d9" font-size="8">{{ shared.sub }}</text>
-        </template>
-        <text v-if="shared.labelY !== null" :x="shared.x" :y="shared.labelY" text-anchor="middle" fill="#e9e9ed" :font-size="shared.smallLabel ? 9.5 : 11">{{ shared.label }}</text>
+      <g v-for="(shared, index) in sharedNodes" :key="'sh' + shared.id" class="node-move clickable" :transform="`translate(${shared.x} ${shared.y})`" @click="$emit('pivot', shared.raw)">
+        <g class="n-pop" :style="delayStyle(580 + index * 80)">
+          <template v-if="shared.shape === 'circle'">
+            <circle :r="shared.r + 7" fill="none" stroke="#9184d9" opacity="0.25" />
+            <circle :r="shared.r" fill="#2b2741" stroke="#9184d9" />
+            <text y="3.5" text-anchor="middle" fill="#e7e5fe" :font-size="shared.r > 18 ? 10 : 9" font-weight="500">{{ shared.initials }}</text>
+            <template v-if="shared.img">
+              <clipPath :id="'clip-shared-' + shared.id">
+                <circle :r="shared.r" />
+              </clipPath>
+              <image :x="-shared.r" :y="-shared.r" :width="shared.r * 2" :height="shared.r * 2" :href="shared.img" :clip-path="'url(#clip-shared-' + shared.id + ')'" preserveAspectRatio="xMidYMid slice" />
+              <circle :r="shared.r" fill="none" stroke="#9184d9" />
+            </template>
+          </template>
+          <template v-else>
+            <clipPath :id="'clip-shposter-' + shared.id">
+              <rect :x="-shared.w / 2" :y="-shared.h / 2" :width="shared.w" :height="shared.h" rx="7" />
+            </clipPath>
+            <rect :x="-shared.w / 2" :y="-shared.h / 2" :width="shared.w" :height="shared.h" rx="7" fill="url(#seed-stripes)" />
+            <image
+              v-if="shared.img"
+              :x="-shared.w / 2"
+              :y="-shared.h / 2"
+              :width="shared.w"
+              :height="shared.h"
+              :href="shared.img"
+              :clip-path="'url(#clip-shposter-' + shared.id + ')'"
+              preserveAspectRatio="xMidYMid slice"
+            />
+            <rect :x="-shared.w / 2" :y="-shared.h / 2" :width="shared.w" :height="shared.h" rx="7" fill="none" stroke="#9184d9" />
+          </template>
+          <text v-if="shared.labelY !== null" :y="shared.labelY - shared.y" text-anchor="middle" fill="#e9e9ed" :font-size="shared.smallLabel ? 9.5 : 11">{{ shared.label }}</text>
+        </g>
       </g>
 
       <text v-if="overflowText" x="350" :y="overflowY" text-anchor="middle" fill="#75798c" font-size="10">{{ overflowText }}</text>
@@ -66,7 +170,9 @@
 <script>
   const CX = 350;
   const CY = 190;
-  const ANGLE_SETS = { 2: [180, 0], 3: [180, 0, 90], 4: [180, 0, 270, 90] };
+  // shared results occupy the centre column, so 3+ items sit on the diagonals
+  // rather than at top/bottom centre where they would collide with it
+  const ANGLE_SETS = { 2: [180, 0], 3: [180, 300, 60], 4: [210, 330, 30, 150] };
 
   function rad(deg) {
     return (deg * Math.PI) / 180;
@@ -80,6 +186,14 @@
   function initials(name) {
     if (!name) return '?';
     return name.split(' ').filter(Boolean).slice(0, 2).map(word => word[0].toUpperCase()).join('');
+  }
+
+  function profileImg(path, size = 'w92') {
+    return path ? `https://image.tmdb.org/t/p/${size}${path}` : null;
+  }
+
+  function posterImg(path) {
+    return path ? `https://image.tmdb.org/t/p/w185${path}` : null;
   }
 
   function clamp(value, min, max) {
@@ -99,7 +213,7 @@
       },
       mode: {
         type: String,
-        required: true
+        default: null
       },
       enrich: {
         type: Object,
@@ -109,7 +223,10 @@
     emits: ['pivot'],
     computed: {
       state() {
+        if (!this.items.length) return 'empty';
         if (this.items.length === 1) return 'hub';
+        // don't call it a no-match until every item's credits have actually arrived
+        if (this.items.some(item => item.loading)) return 'pending';
         return this.shared.length ? 'match' : 'nomatch';
       },
       itemAngles() {
@@ -120,17 +237,22 @@
       },
       itemNodes() {
         const isMovies = this.mode === 'movies';
+        if (this.state === 'empty') return [];
         if (this.state === 'hub') {
           const item = this.items[0];
           if (isMovies) {
             return [{
               id: item.id,
-              shape: 'rect',
+              shape: 'poster',
               x: CX,
               y: CY,
+              w: 84,
+              h: 126,
+              img: posterImg(item.poster),
               stroke: '#9184d9',
-              label: truncate(item.label, 17),
-              sub: `${item.year || '—'} · ${item.credits.length} cast`
+              loading: item.loading,
+              label: truncate(item.label, 20),
+              sub: item.loading ? 'Loading cast…' : `${item.year || '—'} · ${item.credits.length} cast`
             }];
           }
           return [{
@@ -139,15 +261,36 @@
             hero: true,
             x: CX,
             y: CY,
+            r: 26,
+            img: profileImg(item.profile, 'w185'),
+            loading: item.loading,
             initials: initials(item.label),
             label: truncate(item.label, 20),
-            sub: `${item.credits.length} movies`
+            sub: item.loading ? 'Loading movies…' : `${item.credits.length} movies`
           }];
         }
+        // posters need more room than the old title cards: pull them in and use
+        // compact cards once 3+ items share the canvas with the centre column
+        const usePoster = isMovies && this.items.length <= 2;
         return this.items.map((item, index) => {
           const angle = rad(this.itemAngles[index]);
-          const x = CX + 225 * Math.cos(angle);
+          const x = CX + (usePoster ? 205 : 225) * Math.cos(angle);
           const y = CY + 130 * Math.sin(angle);
+          if (usePoster) {
+            return {
+              id: item.id,
+              shape: 'poster',
+              x,
+              y,
+              w: 84,
+              h: 126,
+              img: posterImg(item.poster),
+              stroke: '#5d5294',
+              loading: item.loading,
+              label: truncate(item.label, 16),
+              sub: item.loading ? 'Loading cast…' : String(item.year || '')
+            };
+          }
           if (isMovies) {
             return {
               id: item.id,
@@ -165,9 +308,12 @@
             hero: false,
             x,
             y,
+            r: 22,
+            img: profileImg(item.profile, 'w185'),
+            loading: item.loading,
             initials: initials(item.label),
             label: truncate(item.label, 18),
-            sub: `${item.credits.length} movies`
+            sub: item.loading ? 'Loading movies…' : `${item.credits.length} movies`
           };
         });
       },
@@ -201,6 +347,7 @@
             r,
             tier,
             stroke: tier === 'hi' ? '#9184d9' : tier === 'mid' ? '#796cbf' : '#595d6c',
+            img: profileImg(credit.profile_path),
             initials: initials(name),
             label: truncate(name, 20),
             lx: label.lx,
@@ -212,7 +359,9 @@
         });
       },
       sharedShown() {
-        return this.state === 'match' ? this.shared.slice(0, 4) : [];
+        if (this.state !== 'match') return [];
+        // shared movies are posters, which need more vertical room than actor circles
+        return this.shared.slice(0, this.mode === 'movies' ? 4 : 3);
       },
       sharedNodes() {
         const shown = this.sharedShown;
@@ -220,7 +369,8 @@
         const isMovies = this.mode === 'movies';
         const count = shown.length;
         const big = count <= 2;
-        const spacing = big ? 96 : isMovies ? 62 : 56;
+        const posterSize = big ? { w: 60, h: 90 } : { w: 52, h: 78 };
+        const spacing = isMovies ? (big ? 96 : 62) : (big ? 120 : 106);
         const startY = CY - ((count - 1) * spacing) / 2;
         return shown.map((credit, index) => {
           const y = startY + index * spacing;
@@ -235,6 +385,7 @@
               x: CX,
               y,
               r,
+              img: profileImg(credit.profile_path),
               initials: initials(name),
               label: truncate(name, 18),
               labelY: big ? (above ? y - r - 12 : y + r + 18) : y + r + 13,
@@ -244,14 +395,15 @@
           return {
             id: credit.id,
             raw: credit,
-            shape: 'rect',
+            shape: 'poster',
             x: CX,
             y,
-            w: big ? 108 : 98,
-            h: big ? 42 : 34,
-            short: truncate(name, big ? 15 : 14),
-            sub: big && credit.release_date ? String(new Date(credit.release_date).getFullYear()) : '',
-            labelY: null
+            w: posterSize.w,
+            h: posterSize.h,
+            img: posterImg(credit.poster_path),
+            label: truncate(name, big ? 20 : 18),
+            labelY: y + posterSize.h / 2 + 14,
+            smallLabel: !big
           };
         });
       },
@@ -292,7 +444,7 @@
         }));
       },
       dots() {
-        if (this.state === 'hub') return [];
+        if (this.state === 'hub' || this.state === 'empty') return [];
         const sharedIds = new Set(this.shared.map(credit => credit.id));
         const result = [];
         this.items.forEach((item, index) => {
@@ -303,13 +455,18 @@
             .sort((a, b) => (b.popularity || 0) - (a.popularity || 0))
             .slice(0, 3);
           rest.forEach((credit, dotIndex) => {
-            const angle = rad(awayAngle + (dotIndex - (rest.length - 1) / 2) * 55);
-            const x = clamp(node.x + 90 * Math.cos(angle), 40, 660);
-            const y = clamp(node.y + 90 * Math.sin(angle), 26, 358);
+            // wide fan + longer spokes keep these clear of the tall poster beside them
+            const angle = rad(awayAngle + (dotIndex - (rest.length - 1) / 2) * 72);
+            const x = clamp(node.x + 105 * Math.cos(angle), 40, 660);
+            const y = clamp(node.y + 105 * Math.sin(angle), 26, 358);
             const dy = y - node.y;
             // near-horizontal dots sit behind the item node — lift the label above it
             const labelY = dy > 20 ? y + 17 : Math.abs(dy) < 20 ? node.y - 32 : y - 9;
             result.push({
+              // the same credit can hang off two different items (in 2 of 3 picks, say),
+              // so the key must be scoped to its owner or the siblings collide
+              key: `${index}-${credit.id}`,
+              id: credit.id,
               x,
               y,
               ix: node.x,
@@ -341,6 +498,17 @@
       }
     },
     methods: {
+      delayStyle(ms) {
+        return { animationDelay: `${ms}ms` };
+      },
+      pingRadius(node) {
+        if (node.shape === 'poster') return node.w / 2 + 4;
+        if (node.shape === 'circle') return node.r + 6;
+        return 58;
+      },
+      edgeKey(edge) {
+        return `${edge.x1},${edge.y1},${edge.x2},${edge.y2}`;
+      },
       labelPlacement(x, y, r) {
         const dx = x - CX;
         const dy = y - CY;
@@ -361,11 +529,16 @@
   .graph-shell {
     flex: 1;
     min-width: 0;
-    border: 1px solid var(--color-neutral-800);
-    border-radius: 8px;
   }
-  .graph-shell.glow {
-    background: radial-gradient(ellipse at 50% 40%, color-mix(in srgb, var(--color-section-glow) 24%, transparent), transparent 65%);
+  .web-fade-leave-active {
+    transition: opacity 0.22s ease;
+  }
+  .web-fade-enter-active {
+    transition: opacity 0.3s ease 0.25s;
+  }
+  .web-fade-enter-from,
+  .web-fade-leave-to {
+    opacity: 0;
   }
   .graph-shell svg {
     width: 100%;
@@ -373,5 +546,89 @@
   }
   .clickable {
     cursor: pointer;
+  }
+
+  /* existing nodes glide to their new positions on relayout */
+  .node-move {
+    transition: transform 0.5s cubic-bezier(0.3, 0.7, 0.3, 1);
+  }
+
+  /* map being born: nodes spring in, links draw as they land */
+  @keyframes node-pop {
+    from {
+      opacity: 0;
+      transform: scale(0.2);
+    }
+    to {
+      opacity: 1;
+      transform: scale(1);
+    }
+  }
+  .n-pop {
+    animation: node-pop 0.45s cubic-bezier(0.34, 1.45, 0.64, 1) backwards;
+    transform-box: fill-box;
+    transform-origin: center;
+  }
+
+  /* the seed tile becoming your pick: grows from the seed's footprint, never fades */
+  @keyframes node-morph {
+    from {
+      transform: scale(0.67);
+    }
+    to {
+      transform: scale(1);
+    }
+  }
+  .n-morph {
+    animation: node-morph 0.42s cubic-bezier(0.34, 1.3, 0.64, 1) backwards;
+    transform-box: fill-box;
+    transform-origin: center;
+  }
+  /* node is on the chart but its credits are still in flight: ping outward like radar */
+  @keyframes radar-ping {
+    from {
+      transform: scale(1);
+      opacity: 0.5;
+    }
+    to {
+      transform: scale(2.6);
+      opacity: 0;
+    }
+  }
+  .ping {
+    animation: radar-ping 1.8s ease-out infinite;
+    transform-box: fill-box;
+    transform-origin: center;
+  }
+  @keyframes edge-draw {
+    from {
+      stroke-dashoffset: 1;
+    }
+    to {
+      stroke-dashoffset: 0;
+    }
+  }
+  .e-draw {
+    stroke-dasharray: 1;
+    animation: edge-draw 0.5s ease-out backwards;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .node-move {
+      transition: none;
+    }
+    .n-pop,
+    .n-morph,
+    .e-draw {
+      animation: none;
+    }
+    .radar {
+      display: none;
+    }
+    .is-loading {
+      opacity: 0.6;
+    }
+    .e-draw {
+      stroke-dasharray: none;
+    }
   }
 </style>

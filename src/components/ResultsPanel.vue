@@ -1,13 +1,21 @@
 <template>
   <div class="panel">
+    <!-- a selection is on the chart but its credits are still loading -->
+    <template v-if="anyLoading">
+      <h6 class="text-muted heading">{{ loadingHeading }}</h6>
+      <hr class="hr" />
+      <p class="text-muted note">Pulling {{ mode === 'movies' ? 'the cast list' : 'the filmography' }} from TMDB…</p>
+    </template>
+
     <!-- single selection: best next moves -->
-    <template v-if="items.length === 1">
+    <template v-else-if="items.length === 1">
       <h6 class="text-muted heading">Best next moves</h6>
       <hr class="hr" />
       <p v-if="movesLoading" class="text-muted note">Scanning filmographies…</p>
       <template v-else-if="moves.length">
         <div v-for="move in moves" :key="move.entity.id" class="row-card clickable" @click="$emit('add', move.entity)">
-          <span class="monogram square">{{ initials(move.entity.title || move.entity.name) }}</span>
+          <img v-if="moveImage(move.entity)" :src="moveImage(move.entity)" :class="['avatar', mode === 'movies' ? 'square' : 'circle']" alt="" />
+          <span v-else :class="['monogram', mode === 'movies' ? 'square' : 'circle']">{{ initials(move.entity.title || move.entity.name) }}</span>
           <span class="row-text">
             <span class="row-title">+ {{ move.entity.title || move.entity.name }}</span>
             <span class="row-sub text-muted">keeps {{ keepsLabel(move) }}</span>
@@ -42,7 +50,8 @@
       <template v-if="rescue">
         <p class="text-muted note">{{ rescue.item.label }} shares no {{ sharedNoun }} with the other{{ items.length > 2 ? 's' : '' }}. Without it, you'd have:</p>
         <div v-for="credit in rescue.kept" :key="credit.id" class="row-card">
-          <span class="monogram" :class="mode === 'movies' ? 'circle' : 'square'">{{ initials(credit.name || credit.title) }}</span>
+          <img v-if="creditImage(credit)" :src="creditImage(credit)" :class="['avatar', mode === 'movies' ? 'circle' : 'square']" alt="" />
+          <span v-else class="monogram" :class="mode === 'movies' ? 'circle' : 'square'">{{ initials(credit.name || credit.title) }}</span>
           <span class="row-text">
             <span class="row-title">{{ credit.name || credit.title }}</span>
           </span>
@@ -88,6 +97,13 @@
     },
     emits: ['add', 'pivot', 'remove'],
     computed: {
+      anyLoading() {
+        return this.items.some(item => item.loading);
+      },
+      loadingHeading() {
+        const item = this.items.find(entry => entry.loading);
+        return item ? `Adding ${item.label}` : 'Loading';
+      },
       itemNoun() {
         return this.mode === 'movies' ? 'movie' : 'actor';
       },
@@ -114,6 +130,10 @@
         const path = this.mode === 'movies' ? credit.profile_path : credit.poster_path;
         return path ? `https://image.tmdb.org/t/p/w185${path}` : '';
       },
+      moveImage(entity) {
+        const path = this.mode === 'movies' ? entity.poster_path : entity.profile_path;
+        return path ? `https://image.tmdb.org/t/p/w185${path}` : '';
+      },
       keepsLabel(move) {
         const names = move.keeps.slice(0, 2).join(' + ');
         const extra = move.keeps.length - 2;
@@ -130,6 +150,23 @@
     flex-direction: column;
     gap: 11px;
     min-width: 0;
+    padding-top: 14px;
+    animation: rail-in 0.5s ease-out 0.85s backwards;
+  }
+  @keyframes rail-in {
+    from {
+      opacity: 0;
+      transform: translateX(-24px);
+    }
+    to {
+      opacity: 1;
+      transform: translateX(0);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .panel {
+      animation: none;
+    }
   }
   .heading {
     margin: 0;
@@ -221,8 +258,6 @@
     display: flex;
     flex-direction: column;
     gap: 11px;
-    overflow-y: auto;
-    max-height: 300px;
   }
   .hint {
     font-size: 11px;

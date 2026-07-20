@@ -1,82 +1,74 @@
 <template>
-  <div class="cast-finder">
-    <!-- landing (nothing selected) -->
-    <template v-if="isLanding">
-      <div class="top-row">
-        <span class="logo">
-          <svg width="18" height="18" viewBox="0 0 256 256" fill="var(--color-accent)"><path d="M216,104H102.09L210,75.51a8,8,0,0,0,5.68-9.84l-8.16-30a15.93,15.93,0,0,0-19.42-11.13L35.81,64.74a15.75,15.75,0,0,0-9.7,7.4,15.51,15.51,0,0,0-1.55,12L32,111.56c0,.14,0,.29,0,.44v88a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V112A8,8,0,0,0,216,104Z"></path></svg>
-          Cast Finder
+  <div :class="['cast-finder', isLanding ? 'is-landing' : 'is-active']">
+    <!-- persistent masthead: the same lockup morphs between hero and header -->
+    <div class="masthead">
+      <span class="logo">
+        <svg class="logo-icon" viewBox="0 0 256 256" fill="var(--color-accent)"><path d="M216,104H102.09L210,75.51a8,8,0,0,0,5.68-9.84l-8.16-30a15.93,15.93,0,0,0-19.42-11.13L35.81,64.74a15.75,15.75,0,0,0-9.7,7.4,15.51,15.51,0,0,0-1.55,12L32,111.56c0,.14,0,.29,0,.44v88a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V112A8,8,0,0,0,216,104Z"></path></svg>
+        <h1 class="wordmark">Cast Finder</h1>
+      </span>
+      <template v-if="!isLanding">
+        <span class="header-divider appear"></span>
+        <span class="status-line appear">
+          <template v-if="mode === 'movies'">Finding <em>actors</em> in every movie you pick</template>
+          <template v-else>Finding <em>movies</em> starring everyone you pick</template>
         </span>
-      </div>
-      <div class="hero">
-        <ModeSentence :mode="mode" hero @swap="swapMode" />
-        <p class="text-muted tagline">Search the whole TMDB catalogue — add several to see who connects them</p>
-        <SearchBar
-          v-model="search"
-          hero
-          :placeholder="placeholder"
-          :results="displayResults"
-          :loading="loading"
-          @select="onSelectResult"
-        />
-        <div class="try-row">
-          <span class="text-muted try-label">Try:</span>
-          <button v-for="pair in tryPairs" :key="pair.label" class="btn btn-secondary try-btn" @click="runTry(pair)">{{ pair.label }}</button>
-        </div>
-      </div>
-      <GalaxyBackdrop :mode="mode" />
-    </template>
+        <button class="btn btn-ghost start-over appear" @click="startOver">Start over</button>
+      </template>
+    </div>
 
-    <!-- active (one or more selected) -->
-    <template v-else>
-      <div class="header-row">
-        <span class="logo">
-          <svg width="18" height="18" viewBox="0 0 256 256" fill="var(--color-accent)"><path d="M216,104H102.09L210,75.51a8,8,0,0,0,5.68-9.84l-8.16-30a15.93,15.93,0,0,0-19.42-11.13L35.81,64.74a15.75,15.75,0,0,0-9.7,7.4,15.51,15.51,0,0,0-1.55,12L32,111.56c0,.14,0,.29,0,.44v88a16,16,0,0,0,16,16H208a16,16,0,0,0,16-16V112A8,8,0,0,0,216,104Z"></path></svg>
-          Cast Finder
-        </span>
-        <ModeSentence class="header-sentence" :mode="mode" @swap="swapMode" />
-      </div>
+    <p v-if="isLanding" class="subtitle" data-morph-fade>Pick movies or actors — we find who and what they share.</p>
 
+    <!-- persistent search bar: travels and resizes between hero and working position -->
+    <div class="search-row">
       <SearchBar
         v-model="search"
+        class="search-grow"
+        :hero="isLanding"
         :placeholder="placeholder"
-        :results="displayResults"
+        :groups="resultGroups"
         :loading="loading"
         @select="onSelectResult"
       />
+    </div>
 
-      <div class="tag-row">
-        <span
-          v-for="item in selections"
-          :key="item.id"
-          :class="['tag', breakingIds.includes(item.id) ? 'tag-neutral breaking' : 'tag-accent', 'chip']"
-        >
-          {{ chipLabel(item) }}
-          <button class="chip-x" :aria-label="`Remove ${item.label}`" @click="removeItem(item.id)">×</button>
-        </span>
-      </div>
+    <div v-if="!isLanding" class="tag-row">
+      <span
+        v-for="item in selections"
+        :key="item.id"
+        :class="['tag', breakingIds.includes(item.id) ? 'tag-neutral breaking' : 'tag-accent', 'chip']"
+      >
+        {{ chipLabel(item) }}
+        <button class="chip-x" :aria-label="`Remove ${item.label}`" @click="removeItem(item.id)">×</button>
+      </span>
+    </div>
 
-      <div class="content-row">
-        <ConstellationGraph
-          :items="selections"
-          :shared="sharedList"
-          :mode="mode"
-          :enrich="enrich"
-          @pivot="pivot"
-        />
-        <ResultsPanel
-          :items="selections"
-          :shared="sharedList"
-          :mode="mode"
-          :moves="moves"
-          :moves-loading="movesLoading"
-          :rescue="rescue"
-          @add="addEntity"
-          @pivot="pivot"
-          @remove="removeItem"
-        />
-      </div>
-    </template>
+    <div v-if="isLanding" class="try-row" data-morph-fade>
+      <span class="text-muted try-label">Try:</span>
+      <button v-for="item in tryItems" :key="item.label" class="btn btn-secondary try-btn" @click="runTry(item)">{{ item.label }}</button>
+    </div>
+
+    <div class="content-row">
+      <ConstellationGraph
+        :items="selections"
+        :shared="sharedList"
+        :mode="mode"
+        :enrich="enrich"
+        @pivot="pivot"
+      />
+      <ResultsPanel
+        v-if="!isLanding"
+        data-morph-fade
+        :items="selections"
+        :shared="sharedList"
+        :mode="mode"
+        :moves="moves"
+        :moves-loading="movesLoading"
+        :rescue="rescue"
+        @add="addEntity"
+        @pivot="pivot"
+        @remove="removeItem"
+      />
+    </div>
   </div>
 </template>
 
@@ -84,46 +76,49 @@
   import invokeFunction from '../helper/invokeFunction';
 
   import ConstellationGraph from './ConstellationGraph.vue';
-  import GalaxyBackdrop from './GalaxyBackdrop.vue';
-  import ModeSentence from './ModeSentence.vue';
   import ResultsPanel from './ResultsPanel.vue';
   import SearchBar from './SearchBar.vue';
 
   const movieCastCache = new Map();
   const personCreditsCache = new Map();
 
-  const TRY_PAIRS = {
-    movies: [
-      { label: 'Interstellar + The Martian', queries: ['Interstellar', 'The Martian'] },
-      { label: 'Oppenheimer + The Dark Knight Rises', queries: ['Oppenheimer', 'The Dark Knight Rises'] }
-    ],
-    actors: [
-      { label: 'Matt Damon + Anne Hathaway', queries: ['Matt Damon', 'Anne Hathaway'] },
-      { label: 'Ryan Gosling + Emma Stone', queries: ['Ryan Gosling', 'Emma Stone'] }
-    ]
-  };
+  // TMDB repeats an entry when someone is credited more than once (dual roles, etc.);
+  // duplicates would collide as sibling keys and clipPath ids in the chart
+  function uniqueById(list) {
+    const seen = new Set();
+    return list.filter(entry => {
+      if (seen.has(entry.id)) return false;
+      seen.add(entry.id);
+      return true;
+    });
+  }
+
+  const TRY_ITEMS = [
+    { label: 'Interstellar + The Martian', kind: 'movies', queries: ['Interstellar', 'The Martian'] },
+    { label: 'Matt Damon + Anne Hathaway', kind: 'actors', queries: ['Matt Damon', 'Anne Hathaway'] }
+  ];
 
   export default {
     name: 'CastFinder',
     components: {
       ConstellationGraph,
-      GalaxyBackdrop,
-      ModeSentence,
       ResultsPanel,
       SearchBar
     },
     data() {
       return {
-        mode: 'movies',
+        mode: null,
         selections: [],
         search: '',
-        rawResults: [],
+        rawMovies: [],
+        rawActors: [],
         pending: 0,
         searchTimeout: null,
         moves: [],
         movesLoading: false,
         movesToken: 0,
-        enrich: {}
+        enrich: {},
+        morphSuppress: false
       };
     },
     computed: {
@@ -134,43 +129,49 @@
         return this.pending > 0;
       },
       placeholder() {
-        const noun = this.mode === 'movies' ? 'movie' : 'actor';
-        if (this.selections.length === 0) {
-          return this.mode === 'movies' ? 'Start typing a movie title…' : 'Start typing an actor name…';
+        if (!this.mode || this.selections.length === 0) {
+          return 'Search movies or actors…';
         }
+        const noun = this.mode === 'movies' ? 'movie' : 'actor';
         if (this.selections.length === 1) {
           return `Add a second ${noun} to intersect…`;
         }
         return `Add a ${noun}…`;
       },
-      tryPairs() {
-        return TRY_PAIRS[this.mode];
+      tryItems() {
+        return TRY_ITEMS;
       },
-      displayResults() {
-        if (this.mode === 'movies') {
-          return this.rawResults
-            .filter(movie => movie.poster_path)
-            .slice(0, 8)
-            .map(movie => ({
-              id: movie.id,
-              label: movie.title || movie.original_title,
-              sub: movie.release_date ? String(new Date(movie.release_date).getFullYear()) : '',
-              img: `https://image.tmdb.org/t/p/w92${movie.poster_path}`,
-              shape: 'square',
-              raw: movie
-            }));
-        }
-        return this.rawResults
+      resultGroups() {
+        const undecided = !this.mode;
+        const cap = undecided ? 5 : 8;
+        const movieItems = this.rawMovies
+          .filter(movie => movie.poster_path)
+          .slice(0, cap)
+          .map(movie => ({
+            id: movie.id,
+            kind: 'movies',
+            label: movie.title || movie.original_title,
+            sub: movie.release_date ? String(new Date(movie.release_date).getFullYear()) : '',
+            img: `https://image.tmdb.org/t/p/w92${movie.poster_path}`,
+            shape: 'square',
+            raw: movie
+          }));
+        const actorItems = this.rawActors
           .filter(person => person.profile_path)
-          .slice(0, 8)
+          .slice(0, cap)
           .map(person => ({
             id: person.id,
+            kind: 'actors',
             label: person.name,
             sub: (person.known_for || []).map(entry => entry.title || entry.name).filter(Boolean).slice(0, 2).join(', '),
             img: `https://image.tmdb.org/t/p/w92${person.profile_path}`,
             shape: 'circle',
             raw: person
           }));
+        return [
+          { key: 'movies', header: undecided ? 'Movies · find their shared actors' : '', items: movieItems },
+          { key: 'actors', header: undecided ? 'Actors · find their shared movies' : '', items: actorItems }
+        ];
       },
       sharedList() {
         if (this.selections.length < 2) return [];
@@ -204,13 +205,33 @@
       }
     },
     watch: {
+      isLanding() {
+        if (this.morphSuppress || this.prefersReducedMotion()) return;
+        const host = this.$el;
+        const logoEl = host.querySelector('.logo');
+        const searchEl = host.querySelector('.search-grow');
+        const graphEl = host.querySelector('.graph-shell');
+        const firstLogo = logoEl && logoEl.getBoundingClientRect();
+        const firstSearch = searchEl && searchEl.getBoundingClientRect();
+        const firstGraph = graphEl && graphEl.getBoundingClientRect();
+        host.querySelectorAll('[data-morph-fade]').forEach(el => this.cloneFade(el));
+        this.$nextTick(() => {
+          const logo = host.querySelector('.logo');
+          const searchBar = host.querySelector('.search-grow');
+          const graph = host.querySelector('.graph-shell');
+          if (logo && firstLogo) this.flipTravel(logo, firstLogo, true);
+          if (searchBar && firstSearch) this.flipTravel(searchBar, firstSearch, false);
+          if (graph && firstGraph) this.flipTravel(graph, firstGraph, false);
+        });
+      },
       search(value) {
         if (this.searchTimeout) {
           clearTimeout(this.searchTimeout);
           this.searchTimeout = null;
         }
         if (!value.trim()) {
-          this.rawResults = [];
+          this.rawMovies = [];
+          this.rawActors = [];
           return;
         }
         this.searchTimeout = setTimeout(() => this.runSearch(value.trim()), 400);
@@ -223,6 +244,60 @@
       }
     },
     methods: {
+      prefersReducedMotion() {
+        return window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      },
+      cloneFade(el) {
+        const host = this.$el;
+        const hostRect = host.getBoundingClientRect();
+        const rect = el.getBoundingClientRect();
+        const clone = el.cloneNode(true);
+        clone.removeAttribute('data-morph-fade');
+        clone.style.position = 'absolute';
+        clone.style.left = `${rect.left - hostRect.left}px`;
+        clone.style.top = `${rect.top - hostRect.top}px`;
+        clone.style.width = `${rect.width}px`;
+        clone.style.height = `${rect.height}px`;
+        clone.style.margin = '0';
+        clone.style.pointerEvents = 'none';
+        clone.style.transition = 'opacity 0.24s ease';
+        host.appendChild(clone);
+        requestAnimationFrame(() => requestAnimationFrame(() => {
+          clone.style.opacity = '0';
+        }));
+        setTimeout(() => clone.remove(), 320);
+      },
+      flipTravel(el, fromRect, withScale) {
+        const to = el.getBoundingClientRect();
+        const dx = fromRect.left - to.left;
+        const dy = fromRect.top - to.top;
+        el.style.transformOrigin = 'left top';
+        el.style.transform = withScale
+          ? `translate(${dx}px, ${dy}px) scale(${fromRect.height / to.height})`
+          : `translate(${dx}px, ${dy}px)`;
+        el.style.transition = 'none';
+        if (!withScale) {
+          el.style.width = `${fromRect.width}px`;
+          el.style.flex = 'none';
+        }
+        requestAnimationFrame(() => requestAnimationFrame(() => {
+          const ease = 'cubic-bezier(0.3, 0.7, 0.3, 1)';
+          el.style.transition = withScale
+            ? `transform 0.6s ${ease}`
+            : `transform 0.6s ${ease}, width 0.6s ${ease}`;
+          el.style.transform = '';
+          if (!withScale) el.style.width = `${to.width}px`;
+          setTimeout(() => {
+            el.style.transition = '';
+            el.style.transform = '';
+            el.style.transformOrigin = '';
+            if (!withScale) {
+              el.style.width = '';
+              el.style.flex = '';
+            }
+          }, 700);
+        }));
+      },
       chipLabel(item) {
         const base = this.mode === 'movies' && item.year ? `${item.label} (${item.year})` : item.label;
         return this.breakingIds.includes(item.id) ? `${base} — breaks the match` : base;
@@ -234,12 +309,17 @@
         return first.credits.filter(credit => rest.every(item => item.credits.some(other => other.id === credit.id)));
       },
       async runSearch(query) {
-        const functionName = this.mode === 'movies' ? 'searchMovie' : 'searchCast';
+        const wantMovies = !this.mode || this.mode === 'movies';
+        const wantActors = !this.mode || this.mode === 'actors';
         this.pending += 1;
         try {
-          const response = await invokeFunction(functionName, { search: query });
+          const [movies, actors] = await Promise.all([
+            wantMovies ? invokeFunction('searchMovie', { search: query }) : null,
+            wantActors ? invokeFunction('searchCast', { search: query }) : null
+          ]);
           if (this.search.trim() === query) {
-            this.rawResults = response.data.results || [];
+            this.rawMovies = movies ? movies.data.results || [] : [];
+            this.rawActors = actors ? actors.data.results || [] : [];
           }
         } catch (error) {
           console.error(error);
@@ -264,63 +344,85 @@
         return personCreditsCache.get(personId);
       },
       onSelectResult(result) {
+        if (!this.mode) {
+          this.mode = result.kind;
+        }
         this.addEntity(result.raw);
       },
       async addEntity(raw) {
         if (this.selections.some(item => item.id === raw.id)) return;
-        this.pending += 1;
-        try {
-          if (this.mode === 'movies') {
-            const cast = await this.fetchMovieCast(raw.id);
-            this.selections = [...this.selections, {
-              id: raw.id,
-              label: raw.title || raw.original_title,
-              year: raw.release_date ? new Date(raw.release_date).getFullYear() : '',
-              popularity: raw.popularity,
-              credits: cast.filter(credit => credit.profile_path)
-            }];
-          } else {
-            const movies = await this.fetchPersonCredits(raw.id);
-            this.selections = [...this.selections, {
-              id: raw.id,
-              label: raw.name,
-              popularity: raw.popularity,
-              credits: movies.filter(credit => credit.poster_path && !(credit.genre_ids || []).includes(99))
-            }];
+        const isMovies = this.mode === 'movies';
+        // the search result already carries title/poster, so the node can land on the
+        // chart right away and fill in its cast when the fetch returns
+        const placeholder = isMovies
+          ? {
+            id: raw.id,
+            label: raw.title || raw.original_title,
+            year: raw.release_date ? new Date(raw.release_date).getFullYear() : '',
+            popularity: raw.popularity,
+            poster: raw.poster_path || null,
+            credits: [],
+            loading: true
           }
-          this.resetSearch();
+          : {
+            id: raw.id,
+            label: raw.name,
+            popularity: raw.popularity,
+            profile: raw.profile_path || null,
+            credits: [],
+            loading: true
+          };
+        this.selections = [...this.selections, placeholder];
+        this.resetSearch();
+        try {
+          const credits = uniqueById(isMovies
+            ? (await this.fetchMovieCast(raw.id)).filter(credit => credit.profile_path)
+            : (await this.fetchPersonCredits(raw.id))
+              .filter(credit => credit.poster_path && !(credit.genre_ids || []).includes(99)));
+          this.selections = this.selections.map(item =>
+            item.id === raw.id ? { ...item, credits, loading: false } : item
+          );
         } catch (error) {
           console.error(error);
-        } finally {
-          this.pending -= 1;
+          this.selections = this.selections.filter(item => item.id !== raw.id);
         }
       },
       removeItem(id) {
         this.selections = this.selections.filter(item => item.id !== id);
+        if (!this.selections.length) {
+          this.mode = null;
+        }
       },
       resetSearch() {
         this.search = '';
-        this.rawResults = [];
+        this.rawMovies = [];
+        this.rawActors = [];
       },
-      swapMode() {
-        this.mode = this.mode === 'movies' ? 'actors' : 'movies';
+      startOver() {
         this.selections = [];
+        this.mode = null;
         this.resetSearch();
       },
       async pivot(credit) {
-        this.mode = this.mode === 'movies' ? 'actors' : 'movies';
-        this.selections = [];
-        this.resetSearch();
-        await this.addEntity(credit);
+        this.morphSuppress = true;
+        try {
+          this.mode = this.mode === 'movies' ? 'actors' : 'movies';
+          this.selections = [];
+          this.resetSearch();
+          await this.addEntity(credit);
+        } finally {
+          this.morphSuppress = false;
+        }
       },
-      async runTry(pair) {
+      async runTry(item) {
+        this.mode = item.kind;
         this.pending += 1;
         try {
-          for (const query of pair.queries) {
-            const functionName = this.mode === 'movies' ? 'searchMovie' : 'searchCast';
+          for (const query of item.queries) {
+            const functionName = item.kind === 'movies' ? 'searchMovie' : 'searchCast';
             const response = await invokeFunction(functionName, { search: query });
             const hit = (response.data.results || []).find(result =>
-              this.mode === 'movies' ? result.poster_path : result.profile_path
+              item.kind === 'movies' ? result.poster_path : result.profile_path
             );
             if (hit) await this.addEntity(hit);
           }
@@ -332,7 +434,7 @@
       },
       async refreshMoves() {
         const token = ++this.movesToken;
-        if (this.selections.length !== 1) {
+        if (this.selections.length !== 1 || this.selections[0].loading) {
           this.moves = [];
           this.movesLoading = false;
           this.enrich = {};
@@ -393,30 +495,100 @@
 
 <style scoped>
   .cast-finder {
+    position: relative;
     max-width: 1080px;
     margin: 0 auto;
     padding: 17px 22px 22px;
+  }
+
+  /* masthead: one lockup, two layouts */
+  .masthead {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+  .is-landing .masthead {
+    justify-content: center;
+    padding-top: 28px;
+    margin-bottom: 6px;
+  }
+  .is-active .masthead {
+    border-bottom: 1px solid var(--color-neutral-800);
+    padding-bottom: 14px;
+    margin-bottom: 15px;
+    animation: masthead-border 0.3s ease 0.45s backwards;
+  }
+  @keyframes masthead-border {
+    from {
+      border-color: transparent;
+    }
   }
   .logo {
     display: inline-flex;
     align-items: center;
     gap: 9px;
-    font-size: 17px;
-    font-weight: 500;
+    white-space: nowrap;
   }
-  .top-row {
-    display: flex;
-    align-items: center;
-    margin-bottom: 28px;
+  .is-landing .logo {
+    gap: 13px;
   }
-  .hero {
-    max-width: 620px;
-    margin: 0 auto;
+  .logo-icon {
+    width: 17px;
+    height: 17px;
+    flex: none;
+  }
+  .is-landing .logo-icon {
+    width: 40px;
+    height: 40px;
+  }
+  .wordmark {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 600;
+    line-height: 1.1;
+  }
+  .is-landing .wordmark {
+    font-size: 46px;
+    letter-spacing: -0.02em;
+  }
+  .header-divider {
+    width: 1px;
+    height: 20px;
+    background: var(--color-neutral-800);
+    flex: none;
+  }
+  .status-line {
+    font-size: 13.5px;
+    color: var(--color-neutral-400);
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .status-line em {
+    font-style: normal;
+    color: var(--color-accent-300);
+  }
+  .start-over {
+    font-size: 12px;
+    margin-left: auto;
+    white-space: nowrap;
+  }
+  .appear {
+    animation: appear-fade 0.3s ease 0.45s backwards;
+  }
+  @keyframes appear-fade {
+    from {
+      opacity: 0;
+    }
+  }
+
+  /* landing extras */
+  .subtitle {
+    font-size: 15px;
+    color: var(--color-neutral-400);
     text-align: center;
-  }
-  .hero .tagline {
-    font-size: 13px;
-    margin: 8px 0 17px;
+    margin: 0 0 22px;
   }
   .try-row {
     display: flex;
@@ -433,26 +605,44 @@
     font-size: 12px;
     white-space: nowrap;
   }
-  .header-row {
+
+  /* search row: centered narrow on landing, full-width with chips when active */
+  .search-row {
     display: flex;
     align-items: center;
-    gap: 17px;
-    margin-bottom: 17px;
+    gap: 8px;
     flex-wrap: wrap;
+    margin-bottom: 8px;
   }
-  .header-sentence {
-    margin-left: auto;
+  .is-landing .search-row {
+    max-width: 520px;
+    margin: 0 auto;
+  }
+  .search-grow {
+    flex: 1;
+    min-width: 240px;
   }
   .tag-row {
     display: flex;
     align-items: center;
     gap: 8px;
     flex-wrap: wrap;
-    margin: 8px 0 17px;
+    margin: 8px 0 14px;
   }
   .chip {
     gap: 6px;
     white-space: nowrap;
+    animation: chip-in 0.35s cubic-bezier(0.34, 1.4, 0.64, 1) backwards;
+  }
+  @keyframes chip-in {
+    from {
+      opacity: 0;
+      transform: scale(0.7);
+    }
+    to {
+      opacity: 1;
+      transform: scale(1);
+    }
   }
   .chip.breaking {
     box-shadow: inset 0 0 0 1px var(--color-neutral-600);
@@ -475,6 +665,22 @@
     gap: 22px;
     align-items: stretch;
   }
+  .is-landing .content-row {
+    justify-content: center;
+    margin-top: 14px;
+  }
+  .is-landing .content-row :deep(.graph-shell) {
+    flex: 0 1 560px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .chip,
+    .appear,
+    .is-active .masthead {
+      animation: none;
+    }
+  }
+
   @media (max-width: 860px) {
     .content-row {
       flex-direction: column;
@@ -482,8 +688,11 @@
     .content-row :deep(.panel) {
       flex: none;
     }
-    .header-sentence {
-      margin-left: 0;
+    .status-line {
+      display: none;
+    }
+    .header-divider {
+      display: none;
     }
   }
 </style>

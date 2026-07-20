@@ -16,18 +16,21 @@
       <button v-else-if="modelValue" class="clear-btn" aria-label="Clear search" @click="$emit('update:modelValue', '')">×</button>
     </div>
 
-    <div v-show="open && results.length" class="dropdown elev-md">
-      <div
-        v-for="result in results"
-        :key="result.id"
-        class="dropdown-row"
-        @click="pick(result)"
-      >
-        <img v-if="result.img" :src="result.img" :class="['thumb', result.shape]" alt="" />
-        <span v-else :class="['thumb', 'thumb-blank', result.shape]">{{ result.label.slice(0, 1) }}</span>
-        <span class="row-label">{{ result.label }}</span>
-        <span class="row-sub text-muted">{{ result.sub }}</span>
-      </div>
+    <div v-show="open && hasResults" class="dropdown elev-md">
+      <template v-for="group in shownGroups" :key="group.key">
+        <div v-if="group.header" class="group-header text-muted">{{ group.header }}</div>
+        <div
+          v-for="result in group.items"
+          :key="group.key + '-' + result.id"
+          class="dropdown-row"
+          @click="pick(result)"
+        >
+          <img v-if="result.img" :src="result.img" :class="['thumb', result.shape]" alt="" />
+          <span v-else :class="['thumb', 'thumb-blank', result.shape]">{{ result.label.slice(0, 1) }}</span>
+          <span class="row-label">{{ result.label }}</span>
+          <span class="row-sub text-muted">{{ result.sub }}</span>
+        </div>
+      </template>
     </div>
   </div>
 </template>
@@ -49,7 +52,7 @@
         type: String,
         required: true
       },
-      results: {
+      groups: {
         type: Array,
         required: true
       },
@@ -67,6 +70,14 @@
       return {
         open: false
       };
+    },
+    computed: {
+      shownGroups() {
+        return this.groups.filter(group => group.items.length);
+      },
+      hasResults() {
+        return this.shownGroups.length > 0;
+      }
     },
     mounted() {
       document.addEventListener('click', this.handleClickOutside);
@@ -102,9 +113,10 @@
     padding: 0 10px;
   }
   .input-row.hero {
-    min-height: 46px;
+    min-height: 48px;
     gap: 9px;
-    box-shadow: var(--shadow-sm);
+    font-size: 14.5px;
+    box-shadow: var(--shadow-md);
   }
   .search-icon {
     flex: none;
@@ -151,6 +163,13 @@
     overflow: hidden auto;
     max-height: 380px;
     padding: 6px 0;
+    text-align: left;
+  }
+  .group-header {
+    font-size: 10.5px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    padding: 6px 14px 3px;
   }
   .dropdown-row {
     display: flex;
