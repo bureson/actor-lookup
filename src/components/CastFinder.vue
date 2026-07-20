@@ -681,6 +681,14 @@
     }
   }
 
+  /* the chart is a fixed-aspect svg: capping the shell at 1080 leaves its text
+     small on a big display, so let it keep growing */
+  @media (min-width: 1400px) {
+    .cast-finder {
+      max-width: 1320px;
+    }
+  }
+
   @media (max-width: 860px) {
     .content-row {
       flex-direction: column;

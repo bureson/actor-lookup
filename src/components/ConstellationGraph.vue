@@ -1,5 +1,5 @@
 <template>
-  <div class="graph-shell">
+  <div class="graph-shell" ref="shell">
     <svg viewBox="0 0 700 380" font-family="Inter, system-ui, sans-serif">
       <defs>
         <pattern id="seed-stripes" width="16" height="16" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)">
@@ -30,14 +30,14 @@
       <line v-for="(edge, index) in neutralEdges" :key="'ne' + index + edgeKey(edge)" class="e-draw" pathLength="1" :style="delayStyle(750 + index * 35)" :x1="edge.x1" :y1="edge.y1" :x2="edge.x2" :y2="edge.y2" stroke="#3f424d" stroke-width="1" />
       <line v-for="(edge, index) in accentEdges" :key="'ae' + index + edgeKey(edge)" class="e-draw" pathLength="1" :style="delayStyle(620 + index * 50)" :x1="edge.x1" :y1="edge.y1" :x2="edge.x2" :y2="edge.y2" stroke="#9184d9" stroke-width="1.5" opacity="0.85" />
       <line v-for="(edge, index) in gapLines" :key="'ge' + index + edgeKey(edge)" :x1="edge.x1" :y1="edge.y1" :x2="edge.x2" :y2="edge.y2" stroke="#3f424d" stroke-width="1" stroke-dasharray="3 6" />
-      <text v-if="state === 'nomatch'" x="350" y="196" text-anchor="middle" fill="#595d6c" font-size="15">∅</text>
+      <text v-if="state === 'nomatch'" x="350" y="196" text-anchor="middle" fill="#595d6c" :font-size="fs(15)">∅</text>
       <circle v-if="state === 'hub'" cx="350" cy="190" r="125" fill="none" stroke="#3f424d" stroke-dasharray="2 5" />
 
       <!-- unshared cast dots -->
       <g v-for="(dot, index) in dots" :key="'d' + dot.key" class="node-move" :transform="`translate(${dot.x} ${dot.y})`">
         <g class="n-pop" :style="delayStyle(700 + index * 45)">
           <circle r="3" fill="#595d6c" />
-          <text :x="dot.lx - dot.x" :y="dot.ly - dot.y" :text-anchor="dot.anchor" fill="#9397ab" font-size="10">{{ dot.label }}</text>
+          <text :x="dot.lx - dot.x" :y="dot.ly - dot.y" :text-anchor="dot.anchor" fill="#9397ab" :font-size="fs(10)">{{ dot.label }}</text>
         </g>
       </g>
 
@@ -47,7 +47,7 @@
           <template v-if="spoke.shape === 'circle'">
             <circle v-if="spoke.tier === 'hi'" :r="spoke.r + 7" fill="none" stroke="#9184d9" opacity="0.3" />
             <circle :r="spoke.r" :fill="spoke.tier === 'hi' ? '#2b2741' : '#292b31'" :stroke="spoke.stroke" />
-            <text y="3.5" text-anchor="middle" :fill="spoke.tier === 'low' ? '#9397ab' : '#e7e5fe'" :font-size="spoke.r > 14 ? 9 : 8" font-weight="500">{{ spoke.initials }}</text>
+            <text :y="fsBound(3.5)" text-anchor="middle" :fill="spoke.tier === 'low' ? '#9397ab' : '#e7e5fe'" :font-size="fsBound(spoke.r > 14 ? 9 : 8)" font-weight="500">{{ spoke.initials }}</text>
             <template v-if="spoke.img">
               <clipPath :id="'clip-spoke-' + spoke.id">
                 <circle :r="spoke.r" />
@@ -57,8 +57,8 @@
             </template>
           </template>
           <circle v-else r="3" :fill="spoke.tier === 'low' ? '#595d6c' : '#796cbf'" />
-          <text :x="spoke.lx - spoke.x" :y="spoke.ly - spoke.y" :text-anchor="spoke.anchor" :fill="spoke.tier === 'low' ? '#9397ab' : '#e9e9ed'" :font-size="spoke.tier === 'hi' ? 11 : 10">{{ spoke.label }}</text>
-          <text v-if="spoke.sub" :x="spoke.lx - spoke.x" :y="spoke.sy - spoke.y" :text-anchor="spoke.anchor" fill="#796cbf" font-size="9">{{ spoke.sub }}</text>
+          <text :x="spoke.lx - spoke.x" :y="spoke.ly - spoke.y" :text-anchor="spoke.anchor" :fill="spoke.tier === 'low' ? '#9397ab' : '#e9e9ed'" :font-size="fs(spoke.tier === 'hi' ? 11 : 10)">{{ spoke.label }}</text>
+          <text v-if="spoke.sub" :x="spoke.lx - spoke.x" :y="spoke.sy - spoke.y" :text-anchor="spoke.anchor" fill="#796cbf" :font-size="fs(9)">{{ spoke.sub }}</text>
         </g>
       </g>
 
@@ -80,9 +80,9 @@
         <!-- class must not depend on chart state: swapping it would replay the entrance on a node that should only glide -->
         <g :class="index === 0 ? 'n-morph' : 'n-pop'" :style="index === 0 ? null : delayStyle(120 + index * 90)">
           <template v-if="node.shape === 'rect'">
-            <rect x="-55" y="-23" width="110" height="46" rx="8" fill="#232532" :stroke="node.stroke" />
-            <text y="-2" text-anchor="middle" fill="#e9e9ed" font-size="11" font-weight="500">{{ node.label }}</text>
-            <text y="13" text-anchor="middle" fill="#9397ab" font-size="9">{{ node.sub }}</text>
+            <rect :x="fsBound(-55)" :y="fsBound(-23)" :width="fsBound(110)" :height="fsBound(46)" rx="8" fill="#232532" :stroke="node.stroke" />
+            <text :y="fsBound(-2)" text-anchor="middle" fill="#e9e9ed" :font-size="fsBound(11)" font-weight="500">{{ node.label }}</text>
+            <text :y="fsBound(13)" text-anchor="middle" fill="#9397ab" :font-size="fsBound(9)">{{ node.sub }}</text>
           </template>
           <template v-else-if="node.shape === 'poster'">
             <clipPath :id="'clip-poster-' + node.id">
@@ -103,14 +103,14 @@
               />
               <rect :x="-node.w / 2" :y="-node.h / 2" :width="node.w" :height="node.h" rx="8" fill="none" :stroke="node.stroke" />
             </g>
-            <text :y="node.h / 2 + 18" text-anchor="middle" fill="#cfd3e5" font-size="11">{{ node.label }}</text>
-            <text v-if="node.sub" :y="node.h / 2 + 32" text-anchor="middle" fill="#9397ab" font-size="10">{{ node.sub }}</text>
+            <text :y="node.h / 2 + fs(16)" text-anchor="middle" fill="#cfd3e5" :font-size="fs(11)">{{ node.label }}</text>
+            <text v-if="node.sub" :y="node.h / 2 + fs(30)" text-anchor="middle" fill="#9397ab" :font-size="fs(10)">{{ node.sub }}</text>
           </template>
           <template v-else>
             <g :class="{ 'is-loading': node.loading }">
               <circle v-if="node.hero" r="33" fill="none" stroke="#9184d9" opacity="0.3" />
               <circle :r="node.r" fill="#2b2741" stroke="#9184d9" />
-              <text y="4" text-anchor="middle" fill="#e7e5fe" font-size="10" font-weight="500">{{ node.initials }}</text>
+              <text :y="fsBound(4)" text-anchor="middle" fill="#e7e5fe" :font-size="fsBound(10)" font-weight="500">{{ node.initials }}</text>
               <template v-if="node.img">
                 <clipPath :id="'clip-item-' + node.id">
                   <circle :r="node.r" />
@@ -119,8 +119,8 @@
                 <circle :r="node.r" fill="none" stroke="#9184d9" />
               </template>
             </g>
-            <text :y="node.hero ? 44 : 40" text-anchor="middle" fill="#e9e9ed" font-size="11">{{ node.label }}</text>
-            <text :y="node.hero ? 58 : 54" text-anchor="middle" fill="#9397ab" font-size="9">{{ node.sub }}</text>
+            <text :y="(node.hero ? 33 : 28) + fs(11)" text-anchor="middle" fill="#e9e9ed" :font-size="fs(11)">{{ node.label }}</text>
+            <text :y="(node.hero ? 33 : 28) + fs(25)" text-anchor="middle" fill="#9397ab" :font-size="fs(9)">{{ node.sub }}</text>
           </template>
         </g>
       </g>
@@ -131,7 +131,7 @@
           <template v-if="shared.shape === 'circle'">
             <circle :r="shared.r + 7" fill="none" stroke="#9184d9" opacity="0.25" />
             <circle :r="shared.r" fill="#2b2741" stroke="#9184d9" />
-            <text y="3.5" text-anchor="middle" fill="#e7e5fe" :font-size="shared.r > 18 ? 10 : 9" font-weight="500">{{ shared.initials }}</text>
+            <text :y="fsBound(3.5)" text-anchor="middle" fill="#e7e5fe" :font-size="fsBound(shared.r > 18 ? 10 : 9)" font-weight="500">{{ shared.initials }}</text>
             <template v-if="shared.img">
               <clipPath :id="'clip-shared-' + shared.id">
                 <circle :r="shared.r" />
@@ -157,12 +157,12 @@
             />
             <rect :x="-shared.w / 2" :y="-shared.h / 2" :width="shared.w" :height="shared.h" rx="7" fill="none" stroke="#9184d9" />
           </template>
-          <text v-if="shared.labelY !== null" :y="shared.labelY - shared.y" text-anchor="middle" fill="#e9e9ed" :font-size="shared.smallLabel ? 9.5 : 11">{{ shared.label }}</text>
+          <text v-if="shared.labelY !== null" :y="shared.labelY - shared.y" text-anchor="middle" fill="#e9e9ed" :font-size="fs(shared.smallLabel ? 9.5 : 11)">{{ shared.label }}</text>
         </g>
       </g>
 
-      <text v-if="overflowText" x="350" :y="overflowY" text-anchor="middle" fill="#75798c" font-size="10">{{ overflowText }}</text>
-      <text v-if="hubOverflowText" x="688" y="372" text-anchor="end" fill="#75798c" font-size="10">{{ hubOverflowText }}</text>
+      <text v-if="overflowText" x="350" :y="overflowY" text-anchor="middle" fill="#75798c" :font-size="fs(10)">{{ overflowText }}</text>
+      <text v-if="hubOverflowText" x="688" y="372" text-anchor="end" fill="#75798c" :font-size="fs(10)">{{ hubOverflowText }}</text>
     </svg>
   </div>
 </template>
@@ -170,6 +170,15 @@
 <script>
   const CX = 350;
   const CY = 190;
+  // the svg scales to its container, so a font-size in user units renders at
+  // `size * containerWidth / VB_W` physical px — tiny on a phone. fontScale
+  // compensates so a body label never renders below TARGET_PX.
+  const VB_W = 700;
+  const TARGET_PX = 11.5;
+  const BODY_SIZE = 10;
+  // text boxed inside a node (initials, the title card) can't grow as freely as
+  // free-floating labels without bursting its container
+  const BOUND_MAX = 1.4;
   // shared results occupy the centre column, so 3+ items sit on the diagonals
   // rather than at top/bottom centre where they would collide with it
   const ANGLE_SETS = { 2: [180, 0], 3: [180, 300, 60], 4: [210, 330, 30, 150] };
@@ -221,7 +230,31 @@
       }
     },
     emits: ['pivot'],
+    data() {
+      return { shellWidth: 0 };
+    },
+    mounted() {
+      this.measure();
+      if (typeof ResizeObserver === 'undefined') {
+        window.addEventListener('resize', this.measure);
+        return;
+      }
+      this.observer = new ResizeObserver(this.measure);
+      this.observer.observe(this.$refs.shell);
+    },
+    beforeUnmount() {
+      if (this.observer) this.observer.disconnect();
+      else window.removeEventListener('resize', this.measure);
+    },
     computed: {
+      fontScale() {
+        if (!this.shellWidth) return 1;
+        const rendered = this.shellWidth / VB_W;
+        return clamp(TARGET_PX / (BODY_SIZE * rendered), 1, 2);
+      },
+      boundScale() {
+        return Math.min(this.fontScale, BOUND_MAX);
+      },
       state() {
         if (!this.items.length) return 'empty';
         if (this.items.length === 1) return 'hub';
@@ -251,7 +284,7 @@
               img: posterImg(item.poster),
               stroke: '#9184d9',
               loading: item.loading,
-              label: truncate(item.label, 20),
+              label: this.trunc(item.label, 20),
               sub: item.loading ? 'Loading cast…' : `${item.year || '—'} · ${item.credits.length} cast`
             }];
           }
@@ -265,7 +298,7 @@
             img: profileImg(item.profile, 'w185'),
             loading: item.loading,
             initials: initials(item.label),
-            label: truncate(item.label, 20),
+            label: this.trunc(item.label, 20),
             sub: item.loading ? 'Loading movies…' : `${item.credits.length} movies`
           }];
         }
@@ -287,7 +320,7 @@
               img: posterImg(item.poster),
               stroke: '#5d5294',
               loading: item.loading,
-              label: truncate(item.label, 16),
+              label: this.trunc(item.label, 16),
               sub: item.loading ? 'Loading cast…' : String(item.year || '')
             };
           }
@@ -298,7 +331,7 @@
               x,
               y,
               stroke: '#595d6c',
-              label: truncate(item.label, 15),
+              label: this.trunc(item.label, 15, this.boundScale),
               sub: String(item.year || '')
             };
           }
@@ -312,7 +345,7 @@
             img: profileImg(item.profile, 'w185'),
             loading: item.loading,
             initials: initials(item.label),
-            label: truncate(item.label, 18),
+            label: this.trunc(item.label, 18),
             sub: item.loading ? 'Loading movies…' : `${item.credits.length} movies`
           };
         });
@@ -349,12 +382,12 @@
             stroke: tier === 'hi' ? '#9184d9' : tier === 'mid' ? '#796cbf' : '#595d6c',
             img: profileImg(credit.profile_path),
             initials: initials(name),
-            label: truncate(name, 20),
+            label: this.trunc(name, 20),
             lx: label.lx,
             ly: label.ly,
             anchor: label.anchor,
             sub: extra ? `+${extra} movies` : '',
-            sy: label.ly + (label.above ? -12 : 12)
+            sy: label.ly + (label.above ? -this.fs(12) : this.fs(12))
           };
         });
       },
@@ -370,7 +403,10 @@
         const count = shown.length;
         const big = count <= 2;
         const posterSize = big ? { w: 60, h: 90 } : { w: 52, h: 78 };
-        const spacing = isMovies ? (big ? 96 : 62) : (big ? 120 : 106);
+        const base = isMovies ? (big ? 96 : 62) : (big ? 120 : 106);
+        // taller labels need more room between rows, but the column still has to
+        // fit the canvas, so cap the total span
+        const spacing = count > 1 ? Math.min(base * this.fontScale, 300 / (count - 1)) : base;
         const startY = CY - ((count - 1) * spacing) / 2;
         return shown.map((credit, index) => {
           const y = startY + index * spacing;
@@ -387,8 +423,8 @@
               r,
               img: profileImg(credit.profile_path),
               initials: initials(name),
-              label: truncate(name, 18),
-              labelY: big ? (above ? y - r - 12 : y + r + 18) : y + r + 13,
+              label: this.trunc(name, 18),
+              labelY: big ? (above ? y - r - this.fs(12) : y + r + this.fs(16)) : y + r + this.fs(12),
               smallLabel: !big
             };
           }
@@ -401,8 +437,8 @@
             w: posterSize.w,
             h: posterSize.h,
             img: posterImg(credit.poster_path),
-            label: truncate(name, big ? 20 : 18),
-            labelY: y + posterSize.h / 2 + 14,
+            label: this.trunc(name, big ? 20 : 18),
+            labelY: y + posterSize.h / 2 + this.fs(13),
             smallLabel: !big
           };
         });
@@ -461,7 +497,7 @@
             const y = clamp(node.y + 105 * Math.sin(angle), 26, 358);
             const dy = y - node.y;
             // near-horizontal dots sit behind the item node — lift the label above it
-            const labelY = dy > 20 ? y + 17 : Math.abs(dy) < 20 ? node.y - 32 : y - 9;
+            const labelY = dy > 20 ? y + this.fs(15) : Math.abs(dy) < 20 ? node.y - 32 - this.fs(4) : y - this.fs(8);
             result.push({
               // the same credit can hang off two different items (in 2 of 3 picks, say),
               // so the key must be scoped to its owner or the siblings collide
@@ -474,7 +510,7 @@
               lx: clamp(x, 62, 638),
               ly: clamp(labelY, 12, 374),
               anchor: 'middle',
-              label: truncate(credit.name || credit.title || '', 16)
+              label: this.trunc(credit.name || credit.title || '', 16)
             });
           });
         });
@@ -488,7 +524,7 @@
       overflowY() {
         const last = this.sharedNodes[this.sharedNodes.length - 1];
         if (!last) return 370;
-        return clamp((last.labelY || last.y + 24) + 20, 40, 374);
+        return clamp((last.labelY || last.y + 24) + this.fs(18), 40, 374);
       },
       hubOverflowText() {
         if (this.state !== 'hub') return '';
@@ -498,6 +534,20 @@
       }
     },
     methods: {
+      measure() {
+        const el = this.$refs.shell;
+        if (el) this.shellWidth = el.clientWidth;
+      },
+      fs(size) {
+        return Math.round(size * this.fontScale * 100) / 100;
+      },
+      fsBound(size) {
+        return Math.round(size * this.boundScale * 100) / 100;
+      },
+      // bigger glyphs mean fewer of them fit in the same user-space width
+      trunc(text, max, scale = this.fontScale) {
+        return truncate(text, Math.max(8, Math.round(max / scale)));
+      },
       delayStyle(ms) {
         return { animationDelay: `${ms}ms` };
       },
@@ -514,12 +564,12 @@
         const dy = y - CY;
         if (Math.abs(dx) > Math.abs(dy)) {
           return dx > 0
-            ? { lx: x + r + 8, ly: y + 3, anchor: 'start', above: false }
-            : { lx: x - r - 8, ly: y + 3, anchor: 'end', above: false };
+            ? { lx: x + r + 8, ly: y + this.fs(3), anchor: 'start', above: false }
+            : { lx: x - r - 8, ly: y + this.fs(3), anchor: 'end', above: false };
         }
         return dy < 0
-          ? { lx: x, ly: y - r - 10, anchor: 'middle', above: true }
-          : { lx: x, ly: y + r + 16, anchor: 'middle', above: false };
+          ? { lx: x, ly: y - r - this.fs(10), anchor: 'middle', above: true }
+          : { lx: x, ly: y + r + this.fs(16), anchor: 'middle', above: false };
       }
     }
   }
