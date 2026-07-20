@@ -28,7 +28,7 @@
           <img v-if="result.img" :src="result.img" :class="['thumb', result.shape]" alt="" />
           <span v-else :class="['thumb', 'thumb-blank', result.shape]">{{ result.label.slice(0, 1) }}</span>
           <span class="row-label">{{ result.label }}</span>
-          <span class="row-sub text-muted">{{ result.sub }}</span>
+          <span :class="['row-sub', 'text-muted', 'sub-' + result.kind]">{{ result.sub }}</span>
         </div>
       </template>
     </div>
@@ -212,7 +212,18 @@
   .row-sub {
     font-size: 11px;
     margin-left: auto;
-    flex: none;
+    /* shrink before the name does, and ellipsise rather than squeeze it */
+    flex: 0 1 auto;
+    min-width: 0;
     padding-left: 8px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  /* known-for titles are long; on phones they leave no room for the name */
+  @media (max-width: 640px) {
+    .sub-actors {
+      display: none;
+    }
   }
 </style>
