@@ -1,11 +1,10 @@
-export default async function invokeFunction(functionName, props = {}) {
-  const response = await fetch(`/api/${functionName}`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json'
-    },
-    body: JSON.stringify(props)
-  });
+export default async function invokeFunction(functionName, params = {}) {
+  // GET rather than POST so the browser and the CDN in front of the functions
+  // can both reuse the response
+  const query = new URLSearchParams(
+    Object.entries(params).filter(([, value]) => value !== undefined && value !== null)
+  );
+  const response = await fetch(`/api/${functionName}?${query.toString()}`);
 
   if (!response.ok) {
     let message = `API error (${response.status})`;

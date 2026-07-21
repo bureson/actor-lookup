@@ -4,7 +4,7 @@
     <template v-if="anyLoading">
       <h6 class="text-muted heading">{{ loadingHeading }}</h6>
       <hr class="hr" />
-      <p class="text-muted note">Pulling {{ mode === 'movies' ? 'the cast list' : 'the filmography' }} from TMDB…</p>
+      <p class="text-muted note">Pulling {{ mode === 'movies' ? 'the cast list' : 'the credits' }} from TMDB…</p>
     </template>
 
     <!-- single selection: best next moves -->
@@ -13,7 +13,7 @@
       <hr class="hr" />
       <p v-if="movesLoading" class="text-muted note">Scanning filmographies…</p>
       <template v-else-if="moves.length">
-        <div v-for="move in moves" :key="move.entity.id" class="row-card clickable" @click="$emit('add', move.entity)">
+        <div v-for="move in moves" :key="move.entity.uid" class="row-card clickable" @click="$emit('add', move.entity)">
           <img v-if="moveImage(move.entity)" :src="moveImage(move.entity)" :class="['avatar', mode === 'movies' ? 'square' : 'circle']" alt="" />
           <span v-else :class="['monogram', mode === 'movies' ? 'square' : 'circle']">{{ initials(move.entity.title || move.entity.name) }}</span>
           <span class="row-text">
@@ -31,7 +31,7 @@
       <h6 class="text-muted heading">{{ matchHeading }} · {{ shared.length }}</h6>
       <hr class="hr" />
       <div class="scroll-list">
-        <div v-for="(credit, index) in shared" :key="credit.id" class="row-card match clickable" @click="$emit('pivot', credit)">
+        <div v-for="(credit, index) in shared" :key="credit.uid" class="row-card match clickable" @click="$emit('pivot', credit)">
           <img v-if="creditImage(credit)" :src="creditImage(credit)" :class="['avatar', mode === 'movies' ? 'circle' : 'square']" alt="" />
           <span v-else :class="['monogram', mode === 'movies' ? 'circle' : 'square', { dim: index > 0 }]">{{ initials(credit.name || credit.title) }}</span>
           <span class="row-text">
@@ -40,7 +40,7 @@
           </span>
         </div>
       </div>
-      <p class="text-muted hint">Click {{ mode === 'movies' ? 'an actor' : 'a movie' }} to pivot · add another {{ itemNoun }} to narrow</p>
+      <p class="text-muted hint">Click {{ mode === 'movies' ? 'an actor' : 'a title' }} to pivot · add another {{ itemNoun }} to narrow</p>
     </template>
 
     <!-- multiple selections, no match -->
@@ -49,18 +49,18 @@
       <hr class="hr" />
       <template v-if="rescue">
         <p class="text-muted note">{{ rescue.item.label }} shares no {{ sharedNoun }} with the other{{ items.length > 2 ? 's' : '' }}. Without it, you'd have:</p>
-        <div v-for="credit in rescue.kept" :key="credit.id" class="row-card">
+        <div v-for="credit in rescue.kept" :key="credit.uid" class="row-card">
           <img v-if="creditImage(credit)" :src="creditImage(credit)" :class="['avatar', mode === 'movies' ? 'circle' : 'square']" alt="" />
           <span v-else class="monogram" :class="mode === 'movies' ? 'circle' : 'square'">{{ initials(credit.name || credit.title) }}</span>
           <span class="row-text">
             <span class="row-title">{{ credit.name || credit.title }}</span>
           </span>
         </div>
-        <button class="btn btn-secondary remove-btn" @click="$emit('remove', rescue.item.id)">× Remove {{ rescue.item.label }}</button>
+        <button class="btn btn-secondary remove-btn" @click="$emit('remove', rescue.item.uid)">× Remove {{ rescue.item.label }}</button>
       </template>
       <template v-else>
         <p class="text-muted note">These {{ items.length === 2 ? 'two' : items.length }} {{ castsNoun }} never overlap. Try removing one:</p>
-        <button v-for="item in items" :key="item.id" class="btn btn-secondary remove-btn" @click="$emit('remove', item.id)">× Remove {{ item.label }}</button>
+        <button v-for="item in items" :key="item.uid" class="btn btn-secondary remove-btn" @click="$emit('remove', item.uid)">× Remove {{ item.label }}</button>
       </template>
     </template>
   </div>
@@ -105,10 +105,10 @@
         return item ? `Adding ${item.label}` : 'Loading';
       },
       itemNoun() {
-        return this.mode === 'movies' ? 'movie' : 'actor';
+        return this.mode === 'movies' ? 'title' : 'actor';
       },
       sharedNoun() {
-        return this.mode === 'movies' ? 'actors' : 'movies';
+        return this.mode === 'movies' ? 'actors' : 'credits';
       },
       castsNoun() {
         return this.mode === 'movies' ? 'casts' : 'filmographies';
@@ -116,7 +116,7 @@
       matchHeading() {
         const count = this.items.length;
         if (this.mode === 'movies') {
-          return count === 2 ? 'In both movies' : `In all ${count} movies`;
+          return count === 2 ? 'In both titles' : `In all ${count} titles`;
         }
         return count === 2 ? 'In both filmographies' : `In all ${count} filmographies`;
       }

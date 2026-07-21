@@ -1,16 +1,19 @@
-import { movieDbFetch } from './_utils/movieDb.js';
+import { movieDbFetch, sendCached, sendError, SEARCH_TTL } from './_utils/movieDb.js';
 
 export default async function handler(req, res) {
-  if (req.method !== 'POST') {
-    return res.status(405).json({ error: 'Method not allowed' });
+  if (req.method !== 'GET') {
+    return sendError(res, 405, 'Method not allowed');
   }
 
-  const { search } = req.body;
+  const { search } = req.query;
+  if (!search) {
+    return sendError(res, 400, 'Missing search');
+  }
 
   try {
-    const data = await movieDbFetch('/search/person', { query: search});
-    return res.status(200).json(data);
+    const data = await movieDbFetch('/search/person', { query: search });
+    return sendCached(res, data, SEARCH_TTL);
   } catch (err) {
-    return res.status(500).json({ error: err.message });
+    return sendError(res, 500, err.message);
   }
 }

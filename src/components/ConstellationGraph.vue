@@ -168,6 +168,8 @@
 </template>
 
 <script>
+  import { rankMixed } from '../helper/tmdb';
+
   const CX = 350;
   const CY = 190;
   // the svg scales to its container, so a font-size in user units renders at
@@ -286,7 +288,7 @@
           const item = this.items[0];
           if (isMovies) {
             return [{
-              id: item.id,
+              id: item.uid,
               shape: 'poster',
               x: CX,
               y: CY,
@@ -300,7 +302,7 @@
             }];
           }
           return [{
-            id: item.id,
+            id: item.uid,
             shape: 'circle',
             hero: true,
             x: CX,
@@ -310,7 +312,7 @@
             loading: item.loading,
             initials: initials(item.label),
             label: this.trunc(item.label, 20),
-            sub: item.loading ? 'Loading movies…' : `${item.credits.length} movies`
+            sub: item.loading ? 'Loading credits…' : `${item.credits.length} credits`
           }];
         }
         // posters need more room than the old title cards: pull them in and use
@@ -322,7 +324,7 @@
           const y = CY + 130 * Math.sin(angle);
           if (usePoster) {
             return {
-              id: item.id,
+              id: item.uid,
               shape: 'poster',
               x,
               y,
@@ -337,7 +339,7 @@
           }
           if (isMovies) {
             return {
-              id: item.id,
+              id: item.uid,
               shape: 'rect',
               x,
               y,
@@ -347,7 +349,7 @@
             };
           }
           return {
-            id: item.id,
+            id: item.uid,
             shape: 'circle',
             hero: false,
             x,
@@ -357,7 +359,7 @@
             loading: item.loading,
             initials: initials(item.label),
             label: this.trunc(item.label, 18),
-            sub: item.loading ? 'Loading movies…' : `${item.credits.length} movies`
+            sub: item.loading ? 'Loading credits…' : `${item.credits.length} credits`
           };
         });
       },
@@ -366,7 +368,7 @@
         const item = this.items[0];
         const credits = this.mode === 'movies'
           ? item.credits
-          : [...item.credits].sort((a, b) => (b.popularity || 0) - (a.popularity || 0));
+          : rankMixed(item.credits);
         return credits.slice(0, HUB_MAX);
       },
       spokes() {
@@ -381,9 +383,9 @@
           const r = tier === 'hi' ? 18 : tier === 'mid' ? 15 : 13;
           const name = credit.name || credit.title || '';
           const label = this.labelPlacement(x, y, isMovies ? r : 4);
-          const extra = this.enrich[credit.id];
+          const extra = this.enrich[credit.uid];
           return {
-            id: credit.id,
+            id: credit.uid,
             raw: credit,
             shape: isMovies ? 'circle' : 'dot',
             x,
@@ -397,7 +399,7 @@
             lx: label.lx,
             ly: label.ly,
             anchor: label.anchor,
-            sub: extra ? `+${extra} movies` : '',
+            sub: extra ? `+${extra} credits` : '',
             sy: label.ly + (label.above ? -this.fs(12) : this.fs(12))
           };
         });
@@ -426,7 +428,7 @@
             const r = big ? 22 : 16;
             const above = big && index === 0;
             return {
-              id: credit.id,
+              id: credit.uid,
               raw: credit,
               shape: 'circle',
               x: CX,
@@ -440,7 +442,7 @@
             };
           }
           return {
-            id: credit.id,
+            id: credit.uid,
             raw: credit,
             shape: 'poster',
             x: CX,
@@ -492,15 +494,12 @@
       },
       dots() {
         if (this.state === 'hub' || this.state === 'empty') return [];
-        const sharedIds = new Set(this.shared.map(credit => credit.id));
+        const sharedIds = new Set(this.shared.map(credit => credit.uid));
         const result = [];
         this.items.forEach((item, index) => {
           const node = this.itemNodes[index];
           const awayAngle = this.itemAngles[index];
-          const rest = item.credits
-            .filter(credit => !sharedIds.has(credit.id))
-            .sort((a, b) => (b.popularity || 0) - (a.popularity || 0))
-            .slice(0, 3);
+          const rest = rankMixed(item.credits.filter(credit => !sharedIds.has(credit.uid))).slice(0, 3);
           rest.forEach((credit, dotIndex) => {
             // wide fan + longer spokes keep these clear of the tall poster beside them
             const angle = rad(awayAngle + (dotIndex - (rest.length - 1) / 2) * 72);
@@ -512,8 +511,8 @@
             result.push({
               // the same credit can hang off two different items (in 2 of 3 picks, say),
               // so the key must be scoped to its owner or the siblings collide
-              key: `${index}-${credit.id}`,
-              id: credit.id,
+              key: `${index}-${credit.uid}`,
+              id: credit.uid,
               x,
               y,
               ix: node.x,
@@ -541,7 +540,7 @@
         if (this.state !== 'hub') return '';
         const hidden = this.items[0].credits.length - this.hubCredits.length;
         if (hidden <= 0) return '';
-        return this.mode === 'movies' ? `+${hidden} more cast` : `+${hidden} more movies`;
+        return this.mode === 'movies' ? `+${hidden} more cast` : `+${hidden} more credits`;
       }
     },
     methods: {

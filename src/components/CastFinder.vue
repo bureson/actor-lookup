@@ -9,14 +9,14 @@
       <template v-if="!isLanding">
         <span class="header-divider appear"></span>
         <span class="status-line appear">
-          <template v-if="mode === 'movies'">Finding <em>actors</em> in every movie you pick</template>
-          <template v-else>Finding <em>movies</em> starring everyone you pick</template>
+          <template v-if="mode === 'movies'">Finding <em>actors</em> in everything you pick</template>
+          <template v-else>Finding <em>movies &amp; shows</em> starring everyone you pick</template>
         </span>
         <button class="btn btn-ghost start-over appear" @click="startOver">Start over</button>
       </template>
     </div>
 
-    <p v-if="isLanding" class="subtitle" data-morph-fade>Pick movies or actors — we find who and what they share.</p>
+    <p v-if="isLanding" class="subtitle" data-morph-fade>Pick movies, TV shows or actors — we find who and what they share.</p>
 
     <!-- persistent search bar: travels and resizes between hero and working position -->
     <div class="search-row">
@@ -34,11 +34,11 @@
     <div v-if="!isLanding" class="tag-row">
       <span
         v-for="item in selections"
-        :key="item.id"
-        :class="['tag', breakingIds.includes(item.id) ? 'tag-neutral breaking' : 'tag-accent', 'chip']"
+        :key="item.uid"
+        :class="['tag', breakingIds.includes(item.uid) ? 'tag-neutral breaking' : 'tag-accent', 'chip']"
       >
         {{ chipLabel(item) }}
-        <button class="chip-x" :aria-label="`Remove ${item.label}`" @click="removeItem(item.id)">×</button>
+        <button class="chip-x" :aria-label="`Remove ${item.label}`" @click="removeItem(item.uid)">×</button>
       </span>
     </div>
 
@@ -74,28 +74,56 @@
 
 <script>
   import invokeFunction from '../helper/invokeFunction';
+  import {
+    TV,
+    characterOf,
+    isPerformance,
+    isScripted,
+    mediaTypeOf,
+    normalizeCast,
+    normalizeCredits,
+    personUid,
+    rankMixed,
+    titleOf,
+    uidOf,
+    yearOf
+  } from '../helper/tmdb';
 
   import ConstellationGraph from './ConstellationGraph.vue';
   import ResultsPanel from './ResultsPanel.vue';
   import SearchBar from './SearchBar.vue';
 
-  const movieCastCache = new Map();
+  const titleCastCache = new Map();
   const personCreditsCache = new Map();
+  const searchCache = new Map();
+
+  // typing forward and backing up again lands on queries we have already asked for
+  function cachedSearch(functionName, query) {
+    const key = `${functionName}:${query.toLowerCase()}`;
+    if (!searchCache.has(key)) {
+      const promise = invokeFunction(functionName, { search: query })
+        .then(response => response.data.results || []);
+      promise.catch(() => searchCache.delete(key));
+      searchCache.set(key, promise);
+    }
+    return searchCache.get(key);
+  }
 
   // TMDB repeats an entry when someone is credited more than once (dual roles, etc.);
   // duplicates would collide as sibling keys and clipPath ids in the chart
-  function uniqueById(list) {
+  function uniqueByUid(list) {
     const seen = new Set();
     return list.filter(entry => {
-      if (seen.has(entry.id)) return false;
-      seen.add(entry.id);
+      if (seen.has(entry.uid)) return false;
+      seen.add(entry.uid);
       return true;
     });
   }
 
   const TRY_ITEMS = [
-    { label: 'Interstellar + The Martian', kind: 'movies', queries: ['Interstellar', 'The Martian'] },
-    { label: 'Matt Damon + Anne Hathaway', kind: 'actors', queries: ['Matt Damon', 'Anne Hathaway'] }
+    { label: 'Interstellar + The Martian', kind: 'movies', queries: [{ q: 'Interstellar', media: 'movie' }, { q: 'The Martian', media: 'movie' }] },
+    { label: 'Inception + Peaky Blinders', kind: 'movies', queries: [{ q: 'Inception', media: 'movie' }, { q: 'Peaky Blinders', media: 'tv' }] },
+    { label: 'Matt Damon + Anne Hathaway', kind: 'actors', queries: [{ q: 'Matt Damon', media: 'person' }, { q: 'Anne Hathaway', media: 'person' }] }
   ];
 
   export default {
@@ -130,9 +158,9 @@
       },
       placeholder() {
         if (!this.mode || this.selections.length === 0) {
-          return 'Search movies or actors…';
+          return 'Search movies, TV shows or actors…';
         }
-        const noun = this.mode === 'movies' ? 'movie' : 'actor';
+        const noun = this.mode === 'movies' ? 'title' : 'actor';
         if (this.selections.length === 1) {
           return `Add a second ${noun} to intersect…`;
         }
@@ -145,22 +173,26 @@
         const undecided = !this.mode;
         const cap = undecided ? 5 : 8;
         const movieItems = this.rawMovies
-          .filter(movie => movie.poster_path)
+          .filter(title => title.poster_path)
           .slice(0, cap)
-          .map(movie => ({
-            id: movie.id,
-            kind: 'movies',
-            label: movie.title || movie.original_title,
-            sub: movie.release_date ? String(new Date(movie.release_date).getFullYear()) : '',
-            img: `https://image.tmdb.org/t/p/w92${movie.poster_path}`,
-            shape: 'square',
-            raw: movie
-          }));
+          .map(title => {
+            const year = yearOf(title);
+            const isTv = mediaTypeOf(title) === TV;
+            return {
+              id: uidOf(title),
+              kind: 'movies',
+              label: titleOf(title) || title.original_title,
+              sub: [year && String(year), isTv && 'TV'].filter(Boolean).join(' · '),
+              img: `https://image.tmdb.org/t/p/w92${title.poster_path}`,
+              shape: 'square',
+              raw: title
+            };
+          });
         const actorItems = this.rawActors
           .filter(person => person.profile_path)
           .slice(0, cap)
           .map(person => ({
-            id: person.id,
+            id: personUid(person),
             kind: 'actors',
             label: person.name,
             sub: (person.known_for || []).map(entry => entry.title || entry.name).filter(Boolean).slice(0, 2).join(', '),
@@ -169,36 +201,36 @@
             raw: person
           }));
         return [
-          { key: 'movies', header: undecided ? 'Movies · find their shared actors' : '', items: movieItems },
-          { key: 'actors', header: undecided ? 'Actors · find their shared movies' : '', items: actorItems }
+          { key: 'movies', header: undecided ? 'Movies & TV · find their shared cast' : '', items: movieItems },
+          { key: 'actors', header: undecided ? 'Actors · find their shared credits' : '', items: actorItems }
         ];
       },
       sharedList() {
         if (this.selections.length < 2) return [];
         const [first, ...rest] = this.selections;
-        return first.credits
-          .filter(credit => rest.every(item => item.credits.some(other => other.id === credit.id)))
+        const matches = first.credits
+          .filter(credit => rest.every(item => item.credits.some(other => other.uid === credit.uid)))
           .map(credit => ({
             ...credit,
             roles: this.selections
               .map(item => {
-                const match = item.credits.find(other => other.id === credit.id);
-                return match && match.character;
+                const match = item.credits.find(other => other.uid === credit.uid);
+                return match && characterOf(match);
               })
               .filter(Boolean)
-          }))
-          .sort((a, b) => (b.popularity || 0) - (a.popularity || 0));
+          }));
+        return rankMixed(matches);
       },
       breakingIds() {
         if (this.selections.length < 3 || this.sharedList.length) return [];
         return this.selections
-          .filter(item => this.sharedWithout(item.id).length > 0)
-          .map(item => item.id);
+          .filter(item => this.sharedWithout(item.uid).length > 0)
+          .map(item => item.uid);
       },
       rescue() {
         if (!this.breakingIds.length) return null;
-        const item = this.selections.find(entry => entry.id === this.breakingIds[0]);
-        const kept = this.sharedWithout(item.id)
+        const item = this.selections.find(entry => entry.uid === this.breakingIds[0]);
+        const kept = this.sharedWithout(item.uid)
           .sort((a, b) => (b.popularity || 0) - (a.popularity || 0))
           .slice(0, 2);
         return { item, kept };
@@ -300,26 +332,32 @@
       },
       chipLabel(item) {
         const base = this.mode === 'movies' && item.year ? `${item.label} (${item.year})` : item.label;
-        return this.breakingIds.includes(item.id) ? `${base} — breaks the match` : base;
+        return this.breakingIds.includes(item.uid) ? `${base} — breaks the match` : base;
       },
-      sharedWithout(excludeId) {
-        const others = this.selections.filter(item => item.id !== excludeId);
+      sharedWithout(excludeUid) {
+        const others = this.selections.filter(item => item.uid !== excludeUid);
         if (others.length < 2) return [];
         const [first, ...rest] = others;
-        return first.credits.filter(credit => rest.every(item => item.credits.some(other => other.id === credit.id)));
+        return first.credits.filter(credit => rest.every(item => item.credits.some(other => other.uid === credit.uid)));
       },
       async runSearch(query) {
-        const wantMovies = !this.mode || this.mode === 'movies';
-        const wantActors = !this.mode || this.mode === 'actors';
         this.pending += 1;
         try {
-          const [movies, actors] = await Promise.all([
-            wantMovies ? invokeFunction('searchMovie', { search: query }) : null,
-            wantActors ? invokeFunction('searchCast', { search: query }) : null
-          ]);
+          let movies = [];
+          let actors = [];
+          if (this.mode === 'actors') {
+            actors = await cachedSearch('searchCast', query);
+          } else {
+            // titles mode spans movies and TV, so /search/multi is both the one
+            // request that covers them and — while the mode is undecided — the
+            // one that covers people too
+            const results = await cachedSearch('searchMulti', query);
+            movies = results.filter(result => result.media_type === 'movie' || result.media_type === TV);
+            actors = this.mode ? [] : results.filter(result => result.media_type === 'person');
+          }
           if (this.search.trim() === query) {
-            this.rawMovies = movies ? movies.data.results || [] : [];
-            this.rawActors = actors ? actors.data.results || [] : [];
+            this.rawMovies = movies;
+            this.rawActors = actors;
           }
         } catch (error) {
           console.error(error);
@@ -327,17 +365,24 @@
           this.pending -= 1;
         }
       },
-      fetchMovieCast(movieId) {
-        if (!movieCastCache.has(movieId)) {
-          const promise = invokeFunction('getCastForMovieId', { movieId }).then(response => response.data.cast || []);
-          promise.catch(() => movieCastCache.delete(movieId));
-          movieCastCache.set(movieId, promise);
+      // a movie and a show can share a numeric id, so the cache keys on the uid
+      fetchTitleCast(title) {
+        const uid = uidOf(title);
+        if (!titleCastCache.has(uid)) {
+          const mediaType = mediaTypeOf(title);
+          const promise = (mediaType === TV
+            ? invokeFunction('getCastForTvId', { tvId: title.id })
+            : invokeFunction('getCastForMovieId', { movieId: title.id })
+          ).then(response => normalizeCast(response.data.cast || [], mediaType));
+          promise.catch(() => titleCastCache.delete(uid));
+          titleCastCache.set(uid, promise);
         }
-        return movieCastCache.get(movieId);
+        return titleCastCache.get(uid);
       },
       fetchPersonCredits(personId) {
         if (!personCreditsCache.has(personId)) {
-          const promise = invokeFunction('getMovieForPersonId', { personId }).then(response => response.data.cast || []);
+          const promise = invokeFunction('getCreditsForPersonId', { personId })
+            .then(response => normalizeCredits(response.data.cast || []));
           promise.catch(() => personCreditsCache.delete(personId));
           personCreditsCache.set(personId, promise);
         }
@@ -350,21 +395,25 @@
         this.addEntity(result.raw);
       },
       async addEntity(raw) {
-        if (this.selections.some(item => item.id === raw.id)) return;
         const isMovies = this.mode === 'movies';
+        const uid = isMovies ? uidOf(raw) : personUid(raw);
+        if (this.selections.some(item => item.uid === uid)) return;
         // the search result already carries title/poster, so the node can land on the
         // chart right away and fill in its cast when the fetch returns
         const placeholder = isMovies
           ? {
+            uid,
             id: raw.id,
-            label: raw.title || raw.original_title,
-            year: raw.release_date ? new Date(raw.release_date).getFullYear() : '',
+            mediaType: mediaTypeOf(raw),
+            label: titleOf(raw) || raw.original_title,
+            year: yearOf(raw),
             popularity: raw.popularity,
             poster: raw.poster_path || null,
             credits: [],
             loading: true
           }
           : {
+            uid,
             id: raw.id,
             label: raw.name,
             popularity: raw.popularity,
@@ -375,20 +424,20 @@
         this.selections = [...this.selections, placeholder];
         this.resetSearch();
         try {
-          const credits = uniqueById(isMovies
-            ? (await this.fetchMovieCast(raw.id)).filter(credit => credit.profile_path)
+          const credits = uniqueByUid(isMovies
+            ? (await this.fetchTitleCast(raw)).filter(credit => credit.profile_path)
             : (await this.fetchPersonCredits(raw.id))
-              .filter(credit => credit.poster_path && !(credit.genre_ids || []).includes(99)));
+              .filter(credit => credit.poster_path && isScripted(credit) && isPerformance(credit)));
           this.selections = this.selections.map(item =>
-            item.id === raw.id ? { ...item, credits, loading: false } : item
+            item.uid === uid ? { ...item, credits, loading: false } : item
           );
         } catch (error) {
           console.error(error);
-          this.selections = this.selections.filter(item => item.id !== raw.id);
+          this.selections = this.selections.filter(item => item.uid !== uid);
         }
       },
-      removeItem(id) {
-        this.selections = this.selections.filter(item => item.id !== id);
+      removeItem(uid) {
+        this.selections = this.selections.filter(item => item.uid !== uid);
         if (!this.selections.length) {
           this.mode = null;
         }
@@ -419,10 +468,12 @@
         this.pending += 1;
         try {
           for (const query of item.queries) {
-            const functionName = item.kind === 'movies' ? 'searchMovie' : 'searchCast';
-            const response = await invokeFunction(functionName, { search: query });
-            const hit = (response.data.results || []).find(result =>
-              item.kind === 'movies' ? result.poster_path : result.profile_path
+            // one endpoint for all three media types, and it shares the search
+            // cache with whatever the user types next
+            const results = await cachedSearch('searchMulti', query.q);
+            const hit = results.find(result =>
+              result.media_type === query.media &&
+              (query.media === 'person' ? result.profile_path : result.poster_path)
             );
             if (hit) await this.addEntity(hit);
           }
@@ -452,36 +503,42 @@
             if (token !== this.movesToken) return;
             const enrich = {};
             top.forEach((person, index) => {
-              const movies = lists[index].filter(movie =>
-                movie.poster_path && movie.id !== item.id && !(movie.genre_ids || []).includes(99)
+              const titles = lists[index].filter(title =>
+                title.poster_path && title.uid !== item.uid && isScripted(title) && isPerformance(title)
               );
-              enrich[person.id] = movies.length;
-              movies.forEach(movie => {
-                const entry = aggregate.get(movie.id) || { entity: movie, keeps: [] };
+              enrich[person.uid] = titles.length;
+              titles.forEach(title => {
+                const entry = aggregate.get(title.uid) || { entity: title, keeps: [] };
                 if (!entry.keeps.includes(person.name)) entry.keeps.push(person.name);
-                aggregate.set(movie.id, entry);
+                aggregate.set(title.uid, entry);
               });
             });
             this.enrich = enrich;
           } else {
-            const top = [...item.credits].sort((a, b) => (b.popularity || 0) - (a.popularity || 0)).slice(0, 4);
-            const lists = await Promise.all(top.map(movie => this.fetchMovieCast(movie.id)));
+            const top = rankMixed(item.credits).slice(0, 4);
+            const lists = await Promise.all(top.map(title => this.fetchTitleCast(title)));
             if (token !== this.movesToken) return;
-            top.forEach((movie, index) => {
+            top.forEach((title, index) => {
               lists[index]
-                .filter(person => person.profile_path && person.id !== item.id)
+                .filter(person => person.profile_path && person.uid !== item.uid)
                 .slice(0, 12)
                 .forEach(person => {
-                  const entry = aggregate.get(person.id) || { entity: person, keeps: [] };
-                  const title = movie.title || movie.original_title;
-                  if (!entry.keeps.includes(title)) entry.keeps.push(title);
-                  aggregate.set(person.id, entry);
+                  const entry = aggregate.get(person.uid) || { entity: person, keeps: [] };
+                  const label = titleOf(title) || title.original_title;
+                  if (!entry.keeps.includes(label)) entry.keeps.push(label);
+                  aggregate.set(person.uid, entry);
                 });
             });
           }
-          this.moves = [...aggregate.values()]
-            .filter(entry => !this.selections.some(selected => selected.id === entry.entity.id))
-            .sort((a, b) => b.keeps.length - a.keeps.length || (b.entity.popularity || 0) - (a.entity.popularity || 0))
+          const entries = [...aggregate.values()]
+            .filter(entry => !this.selections.some(selected => selected.uid === entry.entity.uid));
+          const byUid = new Map(entries.map(entry => [entry.entity.uid, entry]));
+          // rank first, then sort by overlap: sort is stable, so entries tied on
+          // overlap keep the ranking order rather than falling back to a raw
+          // popularity that doesn't compare across media types
+          this.moves = rankMixed(entries.map(entry => entry.entity))
+            .map(entity => byUid.get(entity.uid))
+            .sort((a, b) => b.keeps.length - a.keeps.length)
             .slice(0, 3);
         } catch (error) {
           console.error(error);
