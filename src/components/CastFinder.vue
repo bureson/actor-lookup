@@ -77,6 +77,7 @@
   import {
     TV,
     characterOf,
+    genreOf,
     isPerformance,
     isScripted,
     mediaTypeOf,
@@ -95,6 +96,7 @@
 
   const titleCastCache = new Map();
   const personCreditsCache = new Map();
+  const personDetailsCache = new Map();
   const searchCache = new Map();
 
   // typing forward and backing up again lands on queries we have already asked for
@@ -379,6 +381,20 @@
         }
         return titleCastCache.get(uid);
       },
+      // biography and birthday feed the "Your actors" card; TMDB bios run to
+      // several paragraphs, so keep the first one — it reads as the summary
+      fetchPersonDetails(personId) {
+        if (!personDetailsCache.has(personId)) {
+          const promise = invokeFunction('getDetailsForPersonId', { personId })
+            .then(({ data }) => ({
+              bio: (data.biography || '').split('\n').find(Boolean) || '',
+              born: data.birthday || ''
+            }));
+          promise.catch(() => personDetailsCache.delete(personId));
+          personDetailsCache.set(personId, promise);
+        }
+        return personDetailsCache.get(personId);
+      },
       fetchPersonCredits(personId) {
         if (!personCreditsCache.has(personId)) {
           const promise = invokeFunction('getCreditsForPersonId', { personId })
@@ -407,8 +423,10 @@
             mediaType: mediaTypeOf(raw),
             label: titleOf(raw) || raw.original_title,
             year: yearOf(raw),
+            genre: genreOf(raw),
             popularity: raw.popularity,
             poster: raw.poster_path || null,
+            overview: raw.overview || '',
             credits: [],
             loading: true
           }
@@ -423,6 +441,17 @@
           };
         this.selections = [...this.selections, placeholder];
         this.resetSearch();
+        if (!isMovies) {
+          // not awaited: the card fills in the bio when it arrives, and a
+          // failed details fetch shouldn't cost the selection itself
+          this.fetchPersonDetails(raw.id)
+            .then(details => {
+              this.selections = this.selections.map(item =>
+                item.uid === uid ? { ...item, ...details } : item
+              );
+            })
+            .catch(error => console.error(error));
+        }
         try {
           const credits = uniqueByUid(isMovies
             ? (await this.fetchTitleCast(raw)).filter(credit => credit.profile_path)
