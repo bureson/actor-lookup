@@ -1,67 +1,85 @@
 <template>
   <div class="panel">
-    <!-- a selection is on the chart but its credits are still loading -->
-    <template v-if="anyLoading">
-      <h6 class="text-muted heading">{{ loadingHeading }}</h6>
-      <hr class="hr" />
-      <p class="text-muted note">Pulling {{ mode === 'movies' ? 'the cast list' : 'the credits' }} from TMDB…</p>
-    </template>
-
-    <!-- single selection: best next moves -->
-    <template v-else-if="items.length === 1">
-      <h6 class="text-muted heading">Best next moves</h6>
-      <hr class="hr" />
-      <p v-if="movesLoading" class="text-muted note">Scanning filmographies…</p>
-      <template v-else-if="moves.length">
-        <div v-for="move in moves" :key="move.entity.uid" class="row-card clickable" @click="$emit('add', move.entity)">
-          <img v-if="moveImage(move.entity)" :src="moveImage(move.entity)" :class="['avatar', mode === 'movies' ? 'square' : 'circle']" alt="" />
-          <span v-else :class="['monogram', mode === 'movies' ? 'square' : 'circle']">{{ initials(move.entity.title || move.entity.name) }}</span>
-          <span class="row-text">
-            <span class="row-title">+ {{ move.entity.title || move.entity.name }}</span>
-            <span class="row-sub text-muted">keeps {{ keepsLabel(move) }}</span>
-          </span>
-        </div>
-        <p class="text-muted hint">Click a suggestion to add it · or search for anything</p>
-      </template>
-      <p v-else class="text-muted note">No strong next moves found — add any other {{ itemNoun }} to intersect.</p>
-    </template>
-
-    <!-- multiple selections with matches -->
-    <template v-else-if="shared.length">
-      <h6 class="text-muted heading">{{ matchHeading }} · {{ shared.length }}</h6>
-      <hr class="hr" />
-      <div class="scroll-list">
-        <div v-for="(credit, index) in shared" :key="credit.uid" class="row-card match clickable" @click="$emit('pivot', credit)">
-          <img v-if="creditImage(credit)" :src="creditImage(credit)" :class="['avatar', mode === 'movies' ? 'circle' : 'square']" alt="" />
-          <span v-else :class="['monogram', mode === 'movies' ? 'circle' : 'square', { dim: index > 0 }]">{{ initials(credit.name || credit.title) }}</span>
-          <span class="row-text">
-            <span class="row-title big">{{ credit.name || credit.title }}</span>
-            <span v-if="credit.roles && credit.roles.length" class="row-sub roles">{{ credit.roles.join(' · ') }}</span>
-          </span>
-        </div>
+    <!-- answers live at the top and swap with a slide: the leaving section
+         exits right, its replacement enters from the left -->
+    <Transition name="swap" mode="out-in">
+      <!-- a selection is on the chart but its credits are still loading -->
+      <div v-if="anyLoading" key="loading" class="swap-block">
+        <h6 class="text-muted heading">{{ loadingHeading }}</h6>
+        <hr class="hr" />
+        <p class="text-muted note">Pulling {{ mode === 'movies' ? 'the cast list' : 'the credits' }} from TMDB…</p>
       </div>
-      <p class="text-muted hint">Click {{ mode === 'movies' ? 'an actor' : 'a title' }} to pivot · add another {{ itemNoun }} to narrow</p>
-    </template>
 
-    <!-- multiple selections, no match -->
-    <template v-else>
-      <h6 class="text-muted heading">No shared {{ sharedNoun }}</h6>
-      <hr class="hr" />
-      <template v-if="rescue">
-        <p class="text-muted note">{{ rescue.item.label }} shares no {{ sharedNoun }} with the other{{ items.length > 2 ? 's' : '' }}. Without it, you'd have:</p>
-        <div v-for="credit in rescue.kept" :key="credit.uid" class="row-card">
-          <img v-if="creditImage(credit)" :src="creditImage(credit)" :class="['avatar', mode === 'movies' ? 'circle' : 'square']" alt="" />
-          <span v-else class="monogram" :class="mode === 'movies' ? 'circle' : 'square'">{{ initials(credit.name || credit.title) }}</span>
-          <span class="row-text">
-            <span class="row-title">{{ credit.name || credit.title }}</span>
-          </span>
+      <!-- single selection: best next moves -->
+      <div v-else-if="items.length === 1" key="moves" class="swap-block">
+        <h6 class="text-muted heading">Best next moves</h6>
+        <hr class="hr" />
+        <p v-if="movesLoading" class="text-muted note">Scanning filmographies…</p>
+        <template v-else-if="moves.length">
+          <div v-for="move in moves" :key="move.entity.uid" class="row-card clickable" @click="$emit('add', move.entity)">
+            <img v-if="moveImage(move.entity)" :src="moveImage(move.entity)" :class="['avatar', mode === 'movies' ? 'square' : 'circle']" alt="" />
+            <span v-else :class="['monogram', mode === 'movies' ? 'square' : 'circle']">{{ initials(move.entity.title || move.entity.name) }}</span>
+            <span class="row-text">
+              <span class="row-title">+ {{ move.entity.title || move.entity.name }}</span>
+              <span class="row-sub text-muted">keeps {{ keepsLabel(move) }}</span>
+            </span>
+          </div>
+          <p class="text-muted hint">Click a suggestion to add it · or search for anything</p>
+        </template>
+        <p v-else class="text-muted note">No strong next moves found — add any other {{ itemNoun }} to intersect.</p>
+      </div>
+
+      <!-- multiple selections with matches -->
+      <div v-else-if="shared.length" key="matches" class="swap-block">
+        <h6 class="text-muted heading">{{ matchHeading }} · {{ shared.length }}</h6>
+        <hr class="hr" />
+        <div class="scroll-list">
+          <div v-for="(credit, index) in shared" :key="credit.uid" class="row-card match clickable" @click="$emit('pivot', credit)">
+            <img v-if="creditImage(credit)" :src="creditImage(credit)" :class="['avatar', mode === 'movies' ? 'circle' : 'square']" alt="" />
+            <span v-else :class="['monogram', mode === 'movies' ? 'circle' : 'square', { dim: index > 0 }]">{{ initials(credit.name || credit.title) }}</span>
+            <span class="row-text">
+              <span class="row-title big">{{ credit.name || credit.title }}</span>
+              <span v-if="credit.roles && credit.roles.length" class="row-sub roles">{{ credit.roles.join(' · ') }}</span>
+            </span>
+          </div>
         </div>
-        <button class="btn btn-secondary remove-btn" @click="$emit('remove', rescue.item.uid)">× Remove {{ rescue.item.label }}</button>
-      </template>
-      <template v-else>
-        <p class="text-muted note">These {{ items.length === 2 ? 'two' : items.length }} {{ castsNoun }} never overlap. Try removing one:</p>
-        <button v-for="item in items" :key="item.uid" class="btn btn-secondary remove-btn" @click="$emit('remove', item.uid)">× Remove {{ item.label }}</button>
-      </template>
+        <p class="text-muted hint">Click {{ mode === 'movies' ? 'an actor' : 'a title' }} to pivot · add another {{ itemNoun }} to narrow</p>
+      </div>
+
+      <!-- multiple selections, no match -->
+      <div v-else key="none" class="swap-block">
+        <h6 class="text-muted heading">No shared {{ sharedNoun }}</h6>
+        <hr class="hr" />
+        <template v-if="rescue">
+          <p class="text-muted note">{{ rescue.item.label }} shares no {{ sharedNoun }} with the other{{ items.length > 2 ? 's' : '' }}. Without it, you'd have:</p>
+          <div v-for="credit in rescue.kept" :key="credit.uid" class="row-card">
+            <img v-if="creditImage(credit)" :src="creditImage(credit)" :class="['avatar', mode === 'movies' ? 'circle' : 'square']" alt="" />
+            <span v-else class="monogram" :class="mode === 'movies' ? 'circle' : 'square'">{{ initials(credit.name || credit.title) }}</span>
+            <span class="row-text">
+              <span class="row-title">{{ credit.name || credit.title }}</span>
+            </span>
+          </div>
+          <button class="btn btn-secondary remove-btn" @click="$emit('remove', rescue.item.uid)">× Remove {{ rescue.item.label }}</button>
+        </template>
+        <template v-else>
+          <p class="text-muted note">These {{ items.length === 2 ? 'two' : items.length }} {{ castsNoun }} never overlap. Try removing one:</p>
+          <button v-for="item in items" :key="item.uid" class="btn btn-secondary remove-btn" @click="$emit('remove', item.uid)">× Remove {{ item.label }}</button>
+        </template>
+      </div>
+    </Transition>
+
+    <!-- selection context always closes the rail -->
+    <template v-if="items.length">
+      <h6 class="text-muted heading selection-heading">Your {{ itemNoun }}{{ items.length > 1 ? 's' : '' }}</h6>
+      <hr class="hr" />
+      <div v-for="item in items" :key="item.uid" class="mini-card" :class="{ clickable: miniText(item) }" @click="toggleCard(item.uid)">
+        <img v-if="miniImage(item)" :src="miniImage(item)" :class="['thumb', mode === 'movies' ? 'square' : 'circle']" alt="" />
+        <span v-else :class="['thumb', 'thumb-blank', mode === 'movies' ? 'square' : 'circle']">{{ initials(item.label) }}</span>
+        <span class="mini-text">
+          <span class="mini-title">{{ item.label }}<span v-if="miniSub(item)" class="text-muted mini-sub"> · {{ miniSub(item) }}</span></span>
+          <span v-if="miniText(item)" class="text-muted mini-plot" :class="{ open: expandedIds.includes(item.uid) }">{{ miniText(item) }}</span>
+        </span>
+      </div>
     </template>
   </div>
 </template>
@@ -96,6 +114,11 @@
       }
     },
     emits: ['add', 'pivot', 'remove'],
+    data() {
+      return {
+        expandedIds: []
+      };
+    },
     computed: {
       anyLoading() {
         return this.items.some(item => item.loading);
@@ -122,6 +145,27 @@
       }
     },
     methods: {
+      miniSub(item) {
+        if (this.mode === 'movies') {
+          return [item.year, item.genre].filter(Boolean).join(' · ');
+        }
+        return [
+          item.born && `b. ${new Date(item.born).getFullYear()}`,
+          item.credits.length && `${item.credits.length} credits`
+        ].filter(Boolean).join(' · ');
+      },
+      miniText(item) {
+        return (this.mode === 'movies' ? item.overview : item.bio) || '';
+      },
+      miniImage(item) {
+        const path = this.mode === 'movies' ? item.poster : item.profile;
+        return path ? `https://image.tmdb.org/t/p/w92${path}` : '';
+      },
+      toggleCard(uid) {
+        this.expandedIds = this.expandedIds.includes(uid)
+          ? this.expandedIds.filter(id => id !== uid)
+          : [...this.expandedIds, uid];
+      },
       initials(name) {
         if (!name) return '?';
         return name.split(' ').filter(Boolean).slice(0, 2).map(word => word[0].toUpperCase()).join('');
@@ -175,6 +219,91 @@
     font-size: 12.5px;
     margin: 0;
     line-height: 1.5;
+  }
+  .mini-card {
+    display: flex;
+    gap: 11px;
+    padding: 4px 0;
+  }
+  .mini-card.clickable {
+    cursor: pointer;
+  }
+  .thumb {
+    width: 40px;
+    flex: none;
+    object-fit: cover;
+  }
+  .thumb.square {
+    height: 60px;
+    border-radius: 4px;
+  }
+  .thumb.circle {
+    height: 40px;
+    border-radius: 50%;
+  }
+  .thumb-blank {
+    display: grid;
+    place-items: center;
+    background: var(--color-accent-900);
+    color: var(--color-accent-200);
+    font-size: 12px;
+    font-weight: 500;
+  }
+  .thumb-blank.circle {
+    background: var(--color-accent-800);
+    color: var(--color-accent-100);
+  }
+  .mini-text {
+    min-width: 0;
+    display: block;
+  }
+  .mini-title {
+    display: block;
+    font-size: 13px;
+    margin-bottom: 2px;
+  }
+  .mini-sub {
+    font-size: 11px;
+  }
+  /* clamped to two lines per 23a — clicking the card expands the full plot */
+  .mini-plot {
+    font-size: 11.5px;
+    line-height: 1.45;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .mini-plot.open {
+    -webkit-line-clamp: unset;
+  }
+  .swap-block {
+    display: flex;
+    flex-direction: column;
+    gap: 11px;
+    min-width: 0;
+  }
+  /* the answers section leaves to the right, its replacement arrives from the left */
+  .swap-enter-active,
+  .swap-leave-active {
+    transition: transform 0.25s ease, opacity 0.25s ease;
+  }
+  .swap-enter-from {
+    transform: translateX(-24px);
+    opacity: 0;
+  }
+  .swap-leave-to {
+    transform: translateX(24px);
+    opacity: 0;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .swap-enter-active,
+    .swap-leave-active {
+      transition: none;
+    }
+  }
+  .selection-heading {
+    margin-top: 8px;
   }
   .row-card {
     display: flex;
@@ -261,8 +390,7 @@
   }
   .hint {
     font-size: 11px;
-    margin: auto 0 0;
-    padding-top: 11px;
+    margin: 0;
   }
   .remove-btn {
     font-size: 12px;

@@ -32,6 +32,43 @@ export function yearOf(title) {
   return date ? new Date(date).getFullYear() : '';
 }
 
+// TMDB's genre catalogue is static, so a lookup table spares a details request;
+// movie and TV ids share a namespace without conflicting
+const GENRE_NAMES = {
+  12: 'Adventure',
+  14: 'Fantasy',
+  16: 'Animation',
+  18: 'Drama',
+  27: 'Horror',
+  28: 'Action',
+  35: 'Comedy',
+  36: 'History',
+  37: 'Western',
+  53: 'Thriller',
+  80: 'Crime',
+  99: 'Documentary',
+  878: 'Science Fiction',
+  9648: 'Mystery',
+  10402: 'Music',
+  10749: 'Romance',
+  10751: 'Family',
+  10752: 'War',
+  10759: 'Action & Adventure',
+  10762: 'Kids',
+  10763: 'News',
+  10764: 'Reality',
+  10765: 'Sci-Fi & Fantasy',
+  10766: 'Soap',
+  10767: 'Talk',
+  10768: 'War & Politics',
+  10770: 'TV Movie'
+};
+
+// the first genre id is the title's primary genre
+export function genreOf(title) {
+  return GENRE_NAMES[(title.genre_ids || [])[0]] || '';
+}
+
 export function isScripted(title) {
   return !(title.genre_ids || []).some(id => SKIP_GENRES.has(id));
 }
