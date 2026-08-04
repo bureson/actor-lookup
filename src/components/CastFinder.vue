@@ -32,30 +32,32 @@
       />
     </div>
 
-    <div v-if="!isLanding" class="tag-row">
-      <span
-        v-for="item in selections"
-        :key="item.uid"
-        :class="['tag', breakingIds.includes(item.uid) ? 'tag-neutral breaking' : 'tag-accent', 'chip']"
-      >
-        {{ chipLabel(item) }}
-        <button class="chip-x" :aria-label="`Remove ${item.label}`" @click="removeItem(item.uid)">×</button>
-      </span>
-    </div>
-
     <div v-if="isLanding" class="try-row" data-morph-fade>
       <span class="text-muted try-label">Try:</span>
       <button v-for="item in tryItems" :key="item.label" class="btn btn-secondary try-btn" @click="runTry(item)">{{ item.label }}</button>
     </div>
 
+    <!-- chips share the graph's column so the results rail can start at the top -->
     <div class="content-row">
-      <ConstellationGraph
-        :items="selections"
-        :shared="sharedList"
-        :mode="mode"
-        :enrich="enrich"
-        @pivot="pivot"
-      />
+      <div class="main-col">
+        <div v-if="!isLanding" class="tag-row">
+          <span
+            v-for="item in selections"
+            :key="item.uid"
+            :class="['tag', breakingIds.includes(item.uid) ? 'tag-neutral breaking' : 'tag-accent', 'chip']"
+          >
+            {{ chipLabel(item) }}
+            <button class="chip-x" :aria-label="`Remove ${item.label}`" @click="removeItem(item.uid)">×</button>
+          </span>
+        </div>
+        <ConstellationGraph
+          :items="selections"
+          :shared="sharedList"
+          :mode="mode"
+          :enrich="enrich"
+          @pivot="pivot"
+        />
+      </div>
       <ResultsPanel
         v-if="!isLanding"
         data-morph-fade
@@ -64,6 +66,8 @@
         :mode="mode"
         :moves="moves"
         :moves-loading="movesLoading"
+        :recs="recs"
+        :recs-loading="recsLoading"
         :rescue="rescue"
         @add="addEntity"
         @pivot="pivot"
@@ -99,6 +103,7 @@
   const personCreditsCache = new Map();
   const personDetailsCache = new Map();
   const searchCache = new Map();
+  const recommendationsCache = new Map();
 
   // typing forward and backing up again lands on queries we have already asked for
   function cachedSearch(functionName, query) {
@@ -149,6 +154,8 @@
         moves: [],
         movesLoading: false,
         movesToken: 0,
+        recs: [],
+        recsLoading: false,
         enrich: {},
         morphSuppress: false
       };
@@ -408,6 +415,19 @@
         }
         return personDetailsCache.get(personId);
       },
+      // TMDB's taste for the "If you like it" shelf; like the cast cache, keyed
+      // on uid because a movie and a show can share a numeric id
+      fetchRecommendations(item) {
+        if (!recommendationsCache.has(item.uid)) {
+          const promise = (item.mediaType === TV
+            ? invokeFunction('getRecommendationsForTvId', { tvId: item.id })
+            : invokeFunction('getRecommendationsForMovieId', { movieId: item.id })
+          ).then(response => response.data.results || []);
+          promise.catch(() => recommendationsCache.delete(item.uid));
+          recommendationsCache.set(item.uid, promise);
+        }
+        return recommendationsCache.get(item.uid);
+      },
       fetchPersonCredits(personId) {
         if (!personCreditsCache.has(personId)) {
           const promise = invokeFunction('getCreditsForPersonId', { personId })
@@ -532,14 +552,25 @@
           this.moves = [];
           this.movesLoading = false;
           this.enrich = {};
+          this.recs = [];
+          this.recsLoading = false;
           return;
         }
         const item = this.selections[0];
         this.movesLoading = true;
         this.moves = [];
         this.enrich = {};
+        this.recs = [];
+        this.recsLoading = this.mode === 'movies';
         try {
           const aggregate = new Map();
+          // start alongside the credit fetches; a failed shelf shouldn't cost the moves
+          const recsPromise = this.mode === 'movies'
+            ? this.fetchRecommendations(item).catch(error => {
+              console.error(error);
+              return [];
+            })
+            : Promise.resolve([]);
           if (this.mode === 'movies') {
             const top = item.credits.slice(0, 6);
             const lists = await Promise.all(top.map(person => this.fetchPersonCredits(person.id)));
@@ -583,10 +614,25 @@
             .map(entity => byUid.get(entity.uid))
             .sort((a, b) => b.keeps.length - a.keeps.length)
             .slice(0, 3);
+          this.movesLoading = false;
+          // annotate each rec with the cast it shares with the selection — the
+          // aggregate above already knows which titles this cast appears in, so
+          // the badge costs no extra requests. Overlap first (27a: scrolling
+          // should be optional); the stable sort keeps TMDB's order within ties
+          const annotated = (await recsPromise)
+            .filter(rec => rec.poster_path)
+            .map(rec => ({ ...rec, uid: uidOf(rec) }))
+            .filter(rec => rec.uid !== item.uid)
+            .map(rec => ({ ...rec, shared: (aggregate.get(rec.uid) || { keeps: [] }).keeps }));
+          if (token !== this.movesToken) return;
+          this.recs = annotated.sort((a, b) => b.shared.length - a.shared.length);
         } catch (error) {
           console.error(error);
         } finally {
-          if (token === this.movesToken) this.movesLoading = false;
+          if (token === this.movesToken) {
+            this.movesLoading = false;
+            this.recsLoading = false;
+          }
         }
       }
     }
@@ -600,6 +646,16 @@
     margin: 0 auto;
     padding: 17px 22px 22px;
   }
+  /* landing content floats at the viewport's vertical center; `safe` keeps the
+     top reachable on short viewports (unsupported browsers fall back to center) */
+  .cast-finder.is-landing {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    justify-content: safe center;
+    min-height: 100vh;
+    min-height: 100dvh;
+  }
 
   /* masthead: one lockup, two layouts */
   .masthead {
@@ -609,7 +665,6 @@
   }
   .is-landing .masthead {
     justify-content: center;
-    padding-top: 28px;
     margin-bottom: 6px;
   }
   .is-active .masthead {
@@ -715,6 +770,8 @@
     margin-bottom: 8px;
   }
   .is-landing .search-row {
+    /* as a flex item, auto margins shrink-wrap the row — claim the width first */
+    width: 100%;
     max-width: 520px;
     margin: 0 auto;
   }
@@ -765,11 +822,17 @@
     gap: 22px;
     align-items: stretch;
   }
+  .main-col {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+  }
   .is-landing .content-row {
     justify-content: center;
     margin-top: 14px;
   }
-  .is-landing .content-row :deep(.graph-shell) {
+  .is-landing .main-col {
     flex: 0 1 560px;
   }
 
