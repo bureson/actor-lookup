@@ -16,7 +16,14 @@
       <button v-else-if="modelValue" class="clear-btn" aria-label="Clear search" @click="$emit('update:modelValue', '')">×</button>
     </div>
 
-    <div v-show="open && hasResults" class="dropdown elev-md">
+    <div v-show="open && (hasResults || noResults)" class="dropdown elev-md">
+      <div v-if="!hasResults" class="empty-state">
+        <svg width="28" height="28" viewBox="0 0 256 256" fill="currentColor" class="empty-icon">
+          <path d="M229.66,218.34l-50.07-50.06a88.11,88.11,0,1,0-11.31,11.31l50.06,50.07a8,8,0,0,0,11.32-11.32ZM40,112a72,72,0,1,1,72,72A72.08,72.08,0,0,1,40,112Z"></path>
+        </svg>
+        <p class="empty-title">No matches for “<span class="empty-query">{{ modelValue.trim() }}</span>”</p>
+        <p class="empty-hint text-muted">Check the spelling, or try another movie, show or actor.</p>
+      </div>
       <template v-for="group in shownGroups" :key="group.key">
         <div v-if="group.header" class="group-header text-muted">{{ group.header }}</div>
         <div
@@ -61,6 +68,10 @@
         default: false
       },
       hero: {
+        type: Boolean,
+        default: false
+      },
+      noResults: {
         type: Boolean,
         default: false
       }
@@ -164,6 +175,32 @@
     max-height: 380px;
     padding: 6px 0;
     text-align: left;
+  }
+  .empty-state {
+    display: grid;
+    justify-items: center;
+    gap: 3px;
+    padding: 18px 16px 16px;
+    text-align: center;
+  }
+  .empty-icon {
+    color: var(--color-neutral-700);
+    margin-bottom: 5px;
+  }
+  .empty-title {
+    margin: 0;
+    font-size: 13.5px;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .empty-query {
+    color: var(--color-accent-300);
+  }
+  .empty-hint {
+    margin: 0;
+    font-size: 11.5px;
   }
   .group-header {
     font-size: 10.5px;

@@ -27,6 +27,7 @@
         :placeholder="placeholder"
         :groups="resultGroups"
         :loading="loading"
+        :no-results="noResults"
         @select="onSelectResult"
       />
     </div>
@@ -140,6 +141,7 @@
         search: '',
         rawMovies: [],
         rawActors: [],
+        settledQuery: '',
         pending: 0,
         searchTimeout: null,
         moves: [],
@@ -205,6 +207,15 @@
           { key: 'actors', header: undecided ? 'Actors · find their shared credits' : '', items: actorItems }
         ];
       },
+      // only claim "no results" once the search for exactly what's typed has come
+      // back; during the debounce or an in-flight request the dropdown stays quiet
+      noResults() {
+        const query = this.search.trim();
+        return Boolean(query)
+          && query === this.settledQuery
+          && !this.loading
+          && this.resultGroups.every(group => group.items.length === 0);
+      },
       sharedList() {
         if (this.selections.length < 2) return [];
         const [first, ...rest] = this.selections;
@@ -264,6 +275,7 @@
         if (!value.trim()) {
           this.rawMovies = [];
           this.rawActors = [];
+          this.settledQuery = '';
           return;
         }
         this.searchTimeout = setTimeout(() => this.runSearch(value.trim()), 400);
@@ -358,6 +370,7 @@
           if (this.search.trim() === query) {
             this.rawMovies = movies;
             this.rawActors = actors;
+            this.settledQuery = query;
           }
         } catch (error) {
           console.error(error);
@@ -446,6 +459,7 @@
         this.search = '';
         this.rawMovies = [];
         this.rawActors = [];
+        this.settledQuery = '';
       },
       startOver() {
         this.selections = [];
