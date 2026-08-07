@@ -124,6 +124,8 @@
           </div>
           <div :class="['shelf-fade', 'left', { hidden: shelfAtStart }]"></div>
           <div :class="['shelf-fade', 'right', { hidden: shelfAtEnd }]"></div>
+          <button v-if="!shelfAtStart" class="shelf-nav left" aria-label="Scroll left" @click="nudgeShelf(-1)">‹</button>
+          <button v-if="!shelfAtEnd" class="shelf-nav right" aria-label="Scroll right" @click="nudgeShelf(1)">›</button>
         </div>
       </template>
     </template>
@@ -263,6 +265,12 @@
         if (!strip) return;
         this.shelfAtStart = strip.scrollLeft <= 4;
         this.shelfAtEnd = strip.scrollLeft + strip.clientWidth >= strip.scrollWidth - 4;
+      },
+      // page by almost a full viewport, leaving one tile of overlap for context
+      nudgeShelf(direction) {
+        const strip = this.$refs.shelfStrip;
+        if (!strip) return;
+        strip.scrollBy({ left: direction * (strip.clientWidth - 72), behavior: 'smooth' });
       },
       yearOf,
       shelfTooltip(rec) {
@@ -629,6 +637,40 @@
   }
   .shelf-fade.hidden {
     opacity: 0;
+  }
+  /* centered on the poster row: 3px strip padding + half the 96px poster, minus half the button */
+  .shelf-nav {
+    position: absolute;
+    top: 39px;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border: 1px solid var(--color-divider);
+    border-radius: 50%;
+    background: var(--color-surface);
+    color: var(--color-text);
+    font-size: 16px;
+    line-height: 1;
+    cursor: pointer;
+    display: none;
+    align-items: center;
+    justify-content: center;
+  }
+  .shelf-nav.left {
+    left: 0;
+  }
+  .shelf-nav.right {
+    right: 0;
+  }
+  .shelf-nav:hover {
+    border-color: var(--color-accent);
+    color: var(--color-accent);
+  }
+  /* only mouse-driven devices need them; touch scrolls the strip directly */
+  @media (hover: hover) and (pointer: fine) {
+    .shelf-nav {
+      display: flex;
+    }
   }
   .remove-btn {
     font-size: 12px;
